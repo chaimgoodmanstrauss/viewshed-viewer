@@ -15,7 +15,6 @@
   <button id="btn-add"    title="Add a sector (mark two edge points)">＋ sector</button>
   <button id="btn-3d"     title="Toggle 3D / tilt">3D</button>
   <button id="btn-labels" title="Toggle bearing labels">123°</button>
-  <button id="btn-key"    title="Set MapTiler API key">key</button>
 </div>
 
 <div id="hint" hidden></div>
@@ -33,18 +32,6 @@
   <span id="sel-info">–</span>
   <button id="btn-flip">flip arc</button>
   <button id="btn-del">delete sector</button>
-</div>
-
-<div id="keymodal" hidden>
-  <div class="card">
-    <h2>MapTiler API key</h2>
-    <p>Free key from <b>maptiler.com/cloud</b> → API keys. Stored only in this browser.</p>
-    <input id="keyinput" type="text" placeholder="paste key here" autocomplete="off" spellcheck="false">
-    <div class="row">
-      <button id="keysave">Save</button>
-      <button id="keycancel">Cancel</button>
-    </div>
-  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>

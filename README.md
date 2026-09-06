@@ -29,9 +29,9 @@ State (viewpoint, sectors, settings) is saved in `localStorage`.
 ## Data
 
 - Base map, terrain-RGB DEM, and building heights: **MapTiler** (`streets-v2`,
-  `terrain-rgb-v2`, `openmaptiles`). A default client key is baked in; override it
-  with the `key` button (stored per-browser). MapTiler keys are client-side by
-  design — lock it down with allowed-origins in the MapTiler dashboard.
+  `terrain-rgb-v2`, `openmaptiles`). The client key is hardcoded in `app.js`
+  (`KEY`). MapTiler keys are client-side by design — lock it down with
+  allowed-origins in the MapTiler dashboard.
 - [MapLibre GL JS](https://maplibre.org/) 5.6.0, [maplibre-contour](https://github.com/onthegomap/maplibre-contour) (loaded, reserved for contour lines).
 
 ## Files

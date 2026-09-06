@@ -12,7 +12,7 @@
 const $ = (id) => document.getElementById(id);
 const TRANSPARENT_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';
-const WEDGE_RADIUS_M = 25000;
+const WEDGE_RADIUS_M = 8 * 1609.344; // 8 miles
 const GRID = 96;
 const STORE_KEY = 'viewshed_state_v1';
 
@@ -61,37 +61,9 @@ const save = () => {
 };
 
 /* ---------- API key ---------- */
-// MapTiler keys are client-side by design (protect via allowed-origins in the
-// MapTiler dashboard). This default can be overridden via the "key" button.
-const DEFAULT_KEY = 'x6j3OGZoAQjqIp6jt0YE';
-let KEY = DEFAULT_KEY;
-try {
-  KEY = localStorage.getItem('mt_key') || DEFAULT_KEY;
-} catch (e) {}
-
-function openKeyModal() {
-  $('keyinput').value = KEY;
-  $('keymodal').hidden = false;
-  $('keyinput').focus();
-}
-$('btn-key').onclick = openKeyModal;
-$('keycancel').onclick = () => {
-  $('keymodal').hidden = true;
-};
-$('keysave').onclick = () => {
-  const v = $('keyinput').value.trim();
-  if (!v) return;
-  try {
-    localStorage.setItem('mt_key', v);
-  } catch (e) {}
-  $('keymodal').hidden = true;
-  if (!window._booted) {
-    KEY = v;
-    boot();
-  } else if (v !== KEY) {
-    location.reload();
-  }
-};
+// MapTiler keys are client-side by design; lock this one down with
+// allowed-origins in the MapTiler dashboard.
+const KEY = 'x6j3OGZoAQjqIp6jt0YE';
 
 /* ---------- hint bubble ---------- */
 function setHint(t) {
@@ -136,8 +108,6 @@ let overlayAdded = false;
 let firstSymbolId;
 
 function boot() {
-  window._booted = true;
-
   map = new maplibregl.Map({
     container: 'map',
     style: `https://api.maptiler.com/maps/streets-v2/style.json?key=${KEY}`,
@@ -153,7 +123,7 @@ function boot() {
 
   map.on('error', (e) => {
     const msg = (e && e.error && e.error.message) || '';
-    if (/401|403|key/i.test(msg)) setHint('MapTiler key rejected — tap “key”');
+    if (/401|403|key/i.test(msg)) setHint('MapTiler request rejected (key / origin)');
   });
 
   map.on('load', () => {
@@ -622,5 +592,4 @@ function updateOverlay() {
 }
 
 /* ---------- go ---------- */
-if (!KEY) openKeyModal();
-else boot();
+boot();
