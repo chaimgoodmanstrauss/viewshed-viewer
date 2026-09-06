@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Viewshed Sectors</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<div id="toolbar">
+  <button id="btn-gps"    title="Centre on my location">⌖</button>
+  <button id="btn-add"    title="Add a sector (mark two edge points)">＋ sector</button>
+  <button id="btn-3d"     title="Toggle 3D / tilt">3D</button>
+  <button id="btn-labels" title="Toggle bearing labels">123°</button>
+  <button id="btn-key"    title="Set MapTiler API key">key</button>
+</div>
+
+<div id="hint" hidden></div>
+
+<div id="legend">
+  <div id="legend-bar"></div>
+  <div id="legend-labels"><span id="lg-min">–</span><span id="lg-mid">–</span><span id="lg-max">–</span></div>
+  <div id="legend-cap">elevation in view · range <span id="lg-range">–</span> m</div>
+  <label id="opacity-row">overlay
+    <input id="opacity" type="range" min="0" max="100" value="70">
+  </label>
+</div>
+
+<div id="selbar" hidden>
+  <span id="sel-info">–</span>
+  <button id="btn-flip">flip arc</button>
+  <button id="btn-del">delete sector</button>
+</div>
+
+<div id="keymodal" hidden>
+  <div class="card">
+    <h2>MapTiler API key</h2>
+    <p>Free key from <b>maptiler.com/cloud</b> → API keys. Stored only in this browser.</p>
+    <input id="keyinput" type="text" placeholder="paste key here" autocomplete="off" spellcheck="false">
+    <div class="row">
+      <button id="keysave">Save</button>
+      <button id="keycancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-contour@0.1.0/dist/index.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
