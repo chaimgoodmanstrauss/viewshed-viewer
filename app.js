@@ -310,12 +310,27 @@ function boot() {
 
   map.on('moveend', () => scheduleOverlay());
   map.on('moveend', () => {
-    if (anchoring) {
-      anchoring = false;
-      return;
-    }
-    if (orbit !== 'off') anchorOrbit(false, false);
+    anchoring = false;
   });
+  // drag-rotate orbits the ray bearing around the fixed viewpoint
+  map.on('rotateend', () => {
+    if (!orbit || anchoring) return;
+    const newAz = (map.getBearing() + 180) % 360;
+    if (Math.abs(((newAz - az3d + 540) % 360) - 180) < 0.5) return; // no real change
+    az3d = newAz;
+    anchor3d(false);
+  });
+  // wheel travels along the ray instead of zooming (stay at a constant scale)
+  map.getContainer().addEventListener(
+    'wheel',
+    (e) => {
+      if (!orbit) return;
+      e.preventDefault();
+      travel = clamp(travel * Math.exp(e.deltaY * 0.0016), TRAVEL_MIN, TRAVEL_MAX);
+      anchor3d(false);
+    },
+    { passive: false }
+  );
   map.on('idle', () => {
     if (!overlayReadyOnce) scheduleOverlay(50);
   });
@@ -471,61 +486,49 @@ $('btn-labels').onclick = () => {
   save();
 };
 
-/* 3D orbit: the camera is always locked to the viewpoint —
-   'in'  = viewpoint centred, camera circling and looking at it;
-   'out' = camera sits at the viewpoint ~500 ft up, looking outward. It stays
-           at that low altitude no matter how far the view is pulled back. */
-let orbit = 'off'; // 'off' | 'in' | 'out'
+/* 3D flythrough locked to the fixed viewpoint.
+   The camera looks at a point that sits `travel` metres out from the viewpoint
+   along bearing `az3d`, facing back toward the viewpoint, at a fixed zoom/pitch.
+   So the apparent scale of buildings stays constant however far `travel` is
+   pulled out — you can still read individual buildings far from the centre.
+   Drag-rotate / ←→ swing `az3d` around the viewpoint; wheel / ↑↓ change `travel`. */
+let orbit = false;
 let anchoring = false;
-const ORBIT_OUT_M = 2500;
-const EYE_M = 150; // ~490 ft above ground for the 'out' view
+let az3d = 0; // ray bearing out from the viewpoint
+let travel = 500; // metres from the viewpoint to the look-at point
+const PITCH_3D = 72;
+const ZOOM_3D = 16.5;
+const TRAVEL_MIN = 40;
+const TRAVEL_MAX = WEDGE_RADIUS_M;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 $('btn-3d').onclick = () => {
-  orbit = orbit === 'off' ? 'in' : orbit === 'in' ? 'out' : 'off';
-  applyOrbit(true);
-};
-function applyOrbit(animate) {
-  const on = orbit !== 'off';
-  $('btn-3d').classList.toggle('on', on);
-  $('btn-3d').textContent = orbit === 'off' ? '3D' : orbit === 'in' ? '3D·in' : '3D·out';
+  orbit = !orbit;
+  $('btn-3d').classList.toggle('on', orbit);
   if (map.getLayer('buildings-3d'))
-    map.setLayoutProperty('buildings-3d', 'visibility', on ? 'visible' : 'none');
-  if (!on) {
+    map.setLayoutProperty('buildings-3d', 'visibility', orbit ? 'visible' : 'none');
+  if (orbit) {
+    az3d = (map.getBearing() + 180) % 360; // keep the current facing
+    map.dragPan.disable();
+    map.scrollZoom.disable();
+    anchor3d(true);
+  } else {
     map.dragPan.enable();
-    map.easeTo({ pitch: 0, duration: 500 });
-    return;
+    map.scrollZoom.enable();
+    map.easeTo({ pitch: 0, zoom: 15, duration: 400 });
   }
-  if (!state.pivot) {
-    setHint('Place a viewpoint first');
-    orbit = 'off';
-    return applyOrbit(false);
-  }
-  map.dragPan.disable(); // panning is meaningless while locked to the point
-  anchorOrbit(animate, true);
-}
-function anchorOrbit(animate, setPitch) {
-  if (orbit === 'off' || !state.pivot) return;
-  const az = map.getBearing();
-
-  if (orbit === 'in') {
-    const opts = { center: state.pivot, bearing: az };
-    if (setPitch) opts.pitch = 65;
-    anchoring = true;
-    map.easeTo({ ...opts, duration: animate ? 450 : 0 });
-    return;
-  }
-
-  // 'out': free camera pinned low over the viewpoint, aimed down-bearing.
-  const g = map.queryTerrainElevation(state.pivot);
-  const cam = map.getFreeCameraOptions();
-  cam.position = maplibregl.MercatorCoordinate.fromLngLat(
-    { lng: state.pivot[0], lat: state.pivot[1] },
-    (g == null ? 0 : g) + EYE_M
-  );
-  const look = destination(state.pivot, az, WEDGE_RADIUS_M);
-  cam.lookAtPoint({ lng: look[0], lat: look[1] });
+};
+function anchor3d(animate) {
+  if (!orbit || !state.pivot) return;
+  const lookAt = destination(state.pivot, az3d, travel);
   anchoring = true;
-  map.setFreeCameraOptions(cam);
+  map.easeTo({
+    center: lookAt,
+    bearing: (az3d + 180) % 360, // face back toward the viewpoint
+    pitch: PITCH_3D,
+    zoom: ZOOM_3D,
+    duration: animate ? 450 : 0,
+  });
 }
 
 window.addEventListener('keydown', (e) => {
@@ -540,11 +543,14 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') {
     clearTool();
     deselect();
-  } else if (orbit !== 'off' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+  } else if (orbit && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    anchoring = true;
-    map.easeTo({ bearing: map.getBearing() + (e.key === 'ArrowLeft' ? -12 : 12), duration: 200 });
-    setTimeout(() => anchorOrbit(false, false), 220);
+    az3d = (az3d + (e.key === 'ArrowLeft' ? -8 : 8) + 360) % 360;
+    anchor3d(true);
+  } else if (orbit && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    travel = clamp(travel * (e.key === 'ArrowUp' ? 0.8 : 1.25), TRAVEL_MIN, TRAVEL_MAX);
+    anchor3d(true);
   }
 });
 

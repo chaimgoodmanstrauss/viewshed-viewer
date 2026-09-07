@@ -23,11 +23,13 @@ also works, but then state only lives in `localStorage`.
 - **Adjust** — drag any ring handle. Tap a wedge or ray line to select it; then
   `flip arc` (sectors only) or `delete` / the **Delete** / Backspace key.
 - **↶ / ⌘Z** — undo (covers place, add, move, flip, delete, label toggle).
-- **3D** — cycles off → `3D·in` → `3D·out`. Both lock the camera to the viewpoint:
-  *in* keeps it centred with the camera circling and looking at it; *out* sits the
-  camera at the viewpoint ~500 ft up (`EYE_M`) looking outward, and holds that low
-  altitude however far the view is pulled back. Drag-rotate or ←/→ swings the
-  bearing; panning is disabled while locked. Buildings extrude — tap for height.
+- **3D** — toggles a flythrough locked to the fixed viewpoint. The camera looks at
+  a point `travel` m out from the viewpoint along bearing `az3d`, facing back
+  toward it, at a constant zoom/pitch (`ZOOM_3D` / `PITCH_3D`) — so buildings keep
+  the same apparent size however far out you go, and stay individually readable.
+  Drag-rotate or ←/→ swing the bearing around the viewpoint; wheel or ↑/↓ travel
+  in/out along the ray. Pan and scroll-zoom are disabled while locked. Buildings
+  extrude — tap for height.
 - `123°` toggles bearing labels.
 
 Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevation
