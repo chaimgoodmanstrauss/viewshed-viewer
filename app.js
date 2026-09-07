@@ -57,7 +57,7 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 
 /* ---------- state + persistence ---------- */
 // The viewpoint is fixed. It comes from state.json if present, otherwise this.
-const DEFAULT_PIVOT = [-73.9857, 40.7484];
+const DEFAULT_PIVOT = [-73.988, 40.7422];
 let state = { pivot: DEFAULT_PIVOT.slice(), sectors: [], rays: [], labels: false };
 
 const persistable = () => ({
