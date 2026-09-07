@@ -55,6 +55,15 @@ function destination(origin, brng, distM) {
 }
 const uid = () => Math.random().toString(36).slice(2, 9);
 
+async function reverseGeocode(lng, lat) {
+  const r = await fetch(
+    `https://api.maptiler.com/geocoding/${lng},${lat}.json?key=${KEY}&limit=1`
+  );
+  if (!r.ok) return null;
+  const f = (await r.json()).features?.[0];
+  return f ? f.place_name || f.text || null : null;
+}
+
 /* ---------- state + persistence ---------- */
 // The viewpoint is fixed. It comes from state.json if present, otherwise this.
 const DEFAULT_PIVOT = [-73.988, 40.7422];
@@ -349,6 +358,21 @@ function boot() {
         'text-halo-width': 1.5,
       },
     });
+    // picked-building highlight (persists across the 3D <-> 2D toggle)
+    map.addSource('pick', { type: 'geojson', data: emptyFC() });
+    map.addLayer({
+      id: 'pick-fill',
+      type: 'fill',
+      source: 'pick',
+      paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.35 },
+    });
+    map.addLayer({
+      id: 'pick-line',
+      type: 'line',
+      source: 'pick',
+      paint: { 'line-color': '#d97706', 'line-width': 2.5 },
+    });
+
     $('btn-labels').classList.toggle('on', state.labels);
     $('btn-sky').classList.toggle('on', state.sky);
 
@@ -400,16 +424,34 @@ function boot() {
   });
   map.on('click', 'buildings-3d', (e) => {
     e.originalEvent._hit = true;
+    map.getSource('pick').setData({
+      type: 'Feature',
+      properties: {},
+      geometry: e.features[0].geometry,
+    });
     const p = e.features[0].properties;
     const h = p.render_height ?? p.height;
-    const rows = [];
-    if (p.name) rows.push(`<b>${p.name}</b>`);
-    if (h != null) rows.push(`Height: <b>${(+h).toFixed(1)} m</b>`);
     const lv = p.levels ?? p['building:levels'];
-    if (lv != null) rows.push(`Levels: ${lv}`);
     const base = p.render_min_height ?? p.min_height;
-    if (base) rows.push(`Base: ${base} m`);
-    new maplibregl.Popup({ closeButton: true }).setLngLat(e.lngLat).setHTML(rows.join('<br>') || 'building').addTo(map);
+    const meta = [];
+    if (h != null) meta.push(`Height <b>${(+h).toFixed(1)} m</b>`);
+    if (lv != null) meta.push(`${lv} levels`);
+    if (base) meta.push(`base ${base} m`);
+
+    const render = (addr) => {
+      const rows = [];
+      if (p.name) rows.push(`<b>${p.name}</b>`);
+      rows.push(addr);
+      if (meta.length) rows.push(`<span style="color:#666">${meta.join(' · ')}</span>`);
+      popup.setHTML(rows.join('<br>'));
+    };
+    const popup = new maplibregl.Popup({ closeButton: true })
+      .setLngLat(e.lngLat)
+      .setHTML('<i>looking up address…</i>')
+      .addTo(map);
+    reverseGeocode(e.lngLat.lng, e.lngLat.lat)
+      .then((addr) => render(addr || '<i>address unavailable</i>'))
+      .catch(() => render('<i>address unavailable</i>'));
   });
   for (const lyr of ['sector-fill', 'soloray-hit', 'buildings-3d']) {
     map.on('mouseenter', lyr, () => (map.getCanvas().style.cursor = 'pointer'));
@@ -467,7 +509,10 @@ function onMapClick(e) {
     return;
   }
   setTimeout(() => {
-    if (!e.originalEvent._hit) deselect();
+    if (!e.originalEvent._hit) {
+      deselect();
+      if (map.getSource('pick')) map.getSource('pick').setData(emptyFC());
+    }
   }, 0);
 }
 

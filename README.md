@@ -32,7 +32,9 @@ also works, but then state only lives in `localStorage`.
   viewpoint and out the far side — `travel` may go negative); `f` spins the
   camera 180° between looking back at the viewpoint and looking outward with it
   at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are disabled
-  while locked. Buildings extrude — tap for height.
+  while locked. Buildings extrude — tap one for its name, height/levels, and
+  reverse-geocoded address (MapTiler Geocoding); the tapped building stays
+  highlighted after you switch back to 2D, until you click empty ground.
 - `123°` toggles bearing labels.
 - `☀︎☾` toggles rays from the viewpoint toward the **sun and moon** for the current
   time (recomputed each minute). Solid when the body is above the horizon, faint
