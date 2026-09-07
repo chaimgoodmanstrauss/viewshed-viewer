@@ -3,35 +3,43 @@
 A single-page map for blocking out what you *can't* see from one fixed spot, plus a
 topo colour wash scaled to the heights actually in frame.
 
+## Run
+
+```
+python3 server.py 8000      # then http://localhost:8000/
+```
+
+`server.py` serves the static files **and** accepts `POST /state`, writing the app
+state to `state.json` beside it on every change. Plain `python3 -m http.server`
+also works, but then state only lives in `localStorage`.
+
 ## Use
 
-Open `index.html` via any static server (it needs `http://`, not `file://`):
+- **Viewpoint** — tap the map once to place it; drag the blue dot to move it. Every
+  ray and sector re-pivots on it live.
+- **＋ sector** — then tap the two edges. Each edge is a ray from the viewpoint
+  through the tapped point; the shaded wedge between them is "blocked".
+- **＋ ray** — tap one point for a single ray from the viewpoint, no shading.
+- **Adjust** — drag any ring handle. Tap a wedge or ray line to select it; then
+  `flip arc` (sectors only) or `delete` / the **Delete** / Backspace key.
+- **↶ / ⌘Z** — undo (covers place, add, move, flip, delete, label toggle).
+- **3D** — cycles off → `3D·in` → `3D·out`. Both lock the camera to the viewpoint:
+  *in* keeps it centred with the camera circling and looking at it; *out* puts the
+  camera at the viewpoint looking outward. Drag-rotate or ←/→ to swing the bearing;
+  panning is disabled while locked. Buildings extrude in 3D — tap one for its height.
+- `123°` toggles bearing labels. `⌖` centres on device location.
 
-```
-python3 -m http.server 8000
-# then http://localhost:8000/
-```
+Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevation
+range within the current view (legend shows it), fixed at 0.4 opacity, below
+roads/labels.
 
-- **Place the viewpoint** — tap the map once. Drag the blue dot to move it; every
-  sector re-pivots on it live.
-- **Add a sector** — `＋ sector`, then tap the two edges. Each edge is a ray from the
-  viewpoint through the point you tapped; the shaded wedge between them is "blocked".
-- **Adjust** — drag either ring handle. Tap a wedge to select it, then `flip arc`
-  (take the long way round) or `delete sector`.
-- **3D** — `3D` tilts the view and shows extruded buildings; tap a building for its
-  height / levels.
-- **Topo overlay** — hypsometric ramp over the terrain, min/max stretched to the
-  elevation range within the current view. Opacity slider in the legend.
-- `123°` toggles bearing labels on the rays. `⌖` centres on device location.
-
-State (viewpoint, sectors, settings) is saved in `localStorage`.
+State (`state.json` + `localStorage`): viewpoint, sectors, rays, label toggle.
 
 ## Data
 
-- Base map, terrain-RGB DEM, and building heights: **MapTiler** (`streets-v2`,
-  `terrain-rgb-v2`, `openmaptiles`). The client key is hardcoded in `app.js`
-  (`KEY`). MapTiler keys are client-side by design — lock it down with
-  allowed-origins in the MapTiler dashboard.
+- Base map, terrain-RGB DEM, building heights: **MapTiler** (`streets-v2`,
+  `terrain-rgb-v2`, `openmaptiles`). Client key hardcoded in `app.js` (`KEY`) —
+  lock it down with allowed-origins in the MapTiler dashboard.
 - [MapLibre GL JS](https://maplibre.org/) 5.6.0, [maplibre-contour](https://github.com/onthegomap/maplibre-contour) (loaded, reserved for contour lines).
 
 ## Files
@@ -40,4 +48,5 @@ State (viewpoint, sectors, settings) is saved in `localStorage`.
 |---|---|
 | `index.html` | markup + CDN deps |
 | `style.css` | all styling |
-| `app.js` | map, geometry, sectors, elevation overlay, 3D |
+| `app.js` | map, geometry, sectors/rays, undo, elevation overlay, 3D orbit |
+| `server.py` | static server + `POST /state` → `state.json` |

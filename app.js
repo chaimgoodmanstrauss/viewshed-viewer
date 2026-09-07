@@ -3,10 +3,12 @@
 /* ------------------------------------------------------------------ *
  * Viewshed Sectors
  *   - one fixed viewpoint (click to place, drag to move)
- *   - sectors, each defined by two rays; each ray = viewpoint -> a marked point
- *   - sectors can be created / adjusted / removed, always pivoting on the viewpoint
+ *   - sectors: two rays each; the shaded wedge between them is "blocked"
+ *   - rays: a single ray from the viewpoint through one marked point
+ *   - every ray/sector is defined by draggable point(s); all pivot on the viewpoint
  *   - auto-scaled hypsometric elevation ramp over the visible frame
  *   - tilt to 3D + tap a building for its height
+ *   - state persists to state.json (via server.py) and to localStorage
  * ------------------------------------------------------------------ */
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +16,13 @@ const TRANSPARENT_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';
 const WEDGE_RADIUS_M = 8 * 1609.344; // 8 miles
 const GRID = 96;
+const ELEV_OPACITY = 0.4;
 const STORE_KEY = 'viewshed_state_v1';
+
+/* ---------- API key ---------- */
+// MapTiler keys are client-side by design; lock this one down with
+// allowed-origins in the MapTiler dashboard.
+const KEY = 'x6j3OGZoAQjqIp6jt0YE';
 
 /* ---------- geo helpers ---------- */
 const R = 6371008.8;
@@ -47,25 +55,69 @@ function destination(origin, brng, distM) {
 }
 const uid = () => Math.random().toString(36).slice(2, 9);
 
-/* ---------- state ---------- */
-let state = { pivot: null, sectors: [], labels: false, opacity: 55 };
-// slider 0-100 maps to a 0-0.5 wash so the basemap stays readable at any setting
-const elevOpacity = () => (+$('opacity').value / 100) * 0.5;
-try {
-  const raw = localStorage.getItem(STORE_KEY);
-  if (raw) state = Object.assign(state, JSON.parse(raw));
-} catch (e) {}
-const save = () => {
-  state.opacity = +$('opacity').value;
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(state));
-  } catch (e) {}
-};
+/* ---------- state + persistence ---------- */
+let state = { pivot: null, sectors: [], rays: [], labels: false };
 
-/* ---------- API key ---------- */
-// MapTiler keys are client-side by design; lock this one down with
-// allowed-origins in the MapTiler dashboard.
-const KEY = 'x6j3OGZoAQjqIp6jt0YE';
+const persistable = () => ({
+  pivot: state.pivot,
+  sectors: state.sectors,
+  rays: state.rays,
+  labels: state.labels,
+});
+
+let saveTimer = null;
+function save() {
+  const body = JSON.stringify(persistable());
+  try {
+    localStorage.setItem(STORE_KEY, body);
+  } catch (e) {}
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fetch('state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }).catch(() => {});
+  }, 300);
+}
+
+async function loadState() {
+  try {
+    const r = await fetch('state.json', { cache: 'no-store' });
+    if (r.ok) {
+      Object.assign(state, await r.json());
+      return;
+    }
+  } catch (e) {}
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) Object.assign(state, JSON.parse(raw));
+  } catch (e) {}
+}
+
+/* ---------- undo ---------- */
+const history = [];
+let restoring = false;
+function snapshot() {
+  if (restoring) return;
+  history.push(JSON.stringify(persistable()));
+  if (history.length > 120) history.shift();
+}
+function undo() {
+  if (!history.length) return;
+  const prev = JSON.parse(history.pop());
+  restoring = true;
+  state.pivot = prev.pivot;
+  state.sectors = prev.sectors || [];
+  state.rays = prev.rays || [];
+  state.labels = !!prev.labels;
+  restoring = false;
+  deselect();
+  $('btn-labels').classList.toggle('on', state.labels);
+  if (map.getLayer('ray-label'))
+    map.setLayoutProperty('ray-label', 'visibility', state.labels ? 'visible' : 'none');
+  render();
+}
 
 /* ---------- hint bubble ---------- */
 function setHint(t) {
@@ -129,7 +181,6 @@ function boot() {
   });
 
   map.on('load', () => {
-    // terrain (needed for elevation sampling + tilt)
     map.addSource('terrain-dem', {
       type: 'raster-dem',
       url: `https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=${KEY}`,
@@ -144,7 +195,6 @@ function boot() {
       (l) => l.type === 'line' || l.type === 'symbol' || /road|bridge|tunnel/.test(l.id)
     ) || {}).id;
 
-    // elevation overlay (image source, redrawn per frame from a canvas)
     map.addSource('elev', {
       type: 'image',
       url: TRANSPARENT_PNG,
@@ -155,13 +205,12 @@ function boot() {
         id: 'elev-layer',
         type: 'raster',
         source: 'elev',
-        paint: { 'raster-opacity': elevOpacity(), 'raster-resampling': 'linear' },
+        paint: { 'raster-opacity': ELEV_OPACITY, 'raster-resampling': 'linear' },
       },
       elevBefore
     );
     overlayAdded = true;
 
-    // 3D buildings (hidden until 3D toggled)
     if (map.getSource('openmaptiles')) {
       map.addLayer(
         {
@@ -189,17 +238,13 @@ function boot() {
       );
     }
 
-    // sector geometry
     map.addSource('sectors', { type: 'geojson', data: emptyFC() });
     map.addLayer({
       id: 'sector-fill',
       type: 'fill',
       source: 'sectors',
       filter: ['==', ['get', 'kind'], 'sector'],
-      paint: {
-        'fill-color': '#12131a',
-        'fill-opacity': ['case', ['==', ['get', 'id'], ['literal', '']], 0.6, 0.55],
-      },
+      paint: { 'fill-color': '#12131a', 'fill-opacity': 0.55 },
     });
     map.addLayer({
       id: 'sector-outline',
@@ -212,14 +257,31 @@ function boot() {
       id: 'ray-line',
       type: 'line',
       source: 'sectors',
-      filter: ['==', ['get', 'kind'], 'ray'],
+      filter: ['==', ['get', 'kind'], 'edge'],
       paint: { 'line-color': '#1f6feb', 'line-width': 1.5, 'line-dasharray': [2, 2] },
+    });
+    map.addLayer({
+      id: 'soloray-hit',
+      type: 'line',
+      source: 'sectors',
+      filter: ['==', ['get', 'kind'], 'ray'],
+      paint: { 'line-color': '#000', 'line-opacity': 0.01, 'line-width': 16 },
+    });
+    map.addLayer({
+      id: 'soloray-line',
+      type: 'line',
+      source: 'sectors',
+      filter: ['==', ['get', 'kind'], 'ray'],
+      paint: {
+        'line-color': '#1f6feb',
+        'line-width': ['case', ['==', ['get', 'sel'], true], 3.5, 1.8],
+      },
     });
     map.addLayer({
       id: 'ray-label',
       type: 'symbol',
       source: 'sectors',
-      filter: ['==', ['get', 'kind'], 'ray'],
+      filter: ['match', ['get', 'kind'], ['edge', 'ray'], true, false],
       layout: {
         visibility: state.labels ? 'visible' : 'none',
         'symbol-placement': 'line-center',
@@ -242,17 +304,28 @@ function boot() {
   });
 
   map.on('moveend', () => scheduleOverlay());
+  map.on('moveend', () => {
+    if (anchoring) {
+      anchoring = false;
+      return;
+    }
+    if (orbit !== 'off') anchorOrbit(false, false);
+  });
   map.on('idle', () => {
     if (!overlayReadyOnce) scheduleOverlay(50);
   });
 
   map.on('click', onMapClick);
   map.on('click', 'sector-fill', (e) => {
-    e.originalEvent._sectorHit = true;
+    e.originalEvent._hit = true;
+    select(e.features[0].properties.id);
+  });
+  map.on('click', 'soloray-hit', (e) => {
+    e.originalEvent._hit = true;
     select(e.features[0].properties.id);
   });
   map.on('click', 'buildings-3d', (e) => {
-    e.originalEvent._sectorHit = true;
+    e.originalEvent._hit = true;
     const p = e.features[0].properties;
     const h = p.render_height ?? p.height;
     const rows = [];
@@ -264,14 +337,14 @@ function boot() {
     if (base) rows.push(`Base: ${base} m`);
     new maplibregl.Popup({ closeButton: true }).setLngLat(e.lngLat).setHTML(rows.join('<br>') || 'building').addTo(map);
   });
-  for (const lyr of ['sector-fill', 'buildings-3d']) {
+  for (const lyr of ['sector-fill', 'soloray-hit', 'buildings-3d']) {
     map.on('mouseenter', lyr, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', lyr, () => (map.getCanvas().style.cursor = ''));
   }
 }
 
 /* ---------- interaction modes ---------- */
-let mode = null; // null | 'pivot' | 'add-a' | 'add-b'
+let mode = null; // null | 'pivot' | 'add-a' | 'add-b' | 'ray'
 let pendingA = null;
 let selectedId = null;
 
@@ -283,17 +356,43 @@ $('btn-add').onclick = () => {
   }
   mode = 'add-a';
   pendingA = null;
-  $('btn-add').classList.add('on');
+  setActiveTool('btn-add');
   setHint('Tap the first edge of the sector');
 };
+$('btn-ray').onclick = () => {
+  if (!state.pivot) {
+    mode = 'pivot';
+    setHint('Tap the map to place your viewpoint');
+    return;
+  }
+  mode = 'ray';
+  setActiveTool('btn-ray');
+  setHint('Tap a point to aim the ray');
+};
+function setActiveTool(id) {
+  for (const b of ['btn-add', 'btn-ray']) $(b).classList.toggle('on', b === id);
+}
+function clearTool() {
+  setActiveTool(null);
+  mode = null;
+  pendingA = null;
+  clearHint();
+}
 
 function onMapClick(e) {
   const ll = [e.lngLat.lng, e.lngLat.lat];
 
   if (mode === 'pivot') {
+    snapshot();
     state.pivot = ll;
-    mode = null;
-    clearHint();
+    clearTool();
+    render();
+    return;
+  }
+  if (mode === 'ray') {
+    snapshot();
+    state.rays.push({ id: uid(), p: ll });
+    clearTool();
     render();
     return;
   }
@@ -304,71 +403,127 @@ function onMapClick(e) {
     return;
   }
   if (mode === 'add-b') {
+    snapshot();
     state.sectors.push({ id: uid(), a: pendingA, b: ll, flipped: false });
-    mode = null;
-    pendingA = null;
-    $('btn-add').classList.remove('on');
-    clearHint();
+    clearTool();
     render();
     return;
   }
-  // plain click: deselect unless a feature handler claimed it
   setTimeout(() => {
-    if (!e.originalEvent._sectorHit) deselect();
+    if (!e.originalEvent._hit) deselect();
   }, 0);
 }
 
+/* ---------- selection ---------- */
+function findSel() {
+  const si = state.sectors.findIndex((s) => s.id === selectedId);
+  if (si >= 0) return { kind: 'sector', obj: state.sectors[si], idx: si };
+  const ri = state.rays.findIndex((r) => r.id === selectedId);
+  if (ri >= 0) return { kind: 'ray', obj: state.rays[ri], idx: ri };
+  return null;
+}
 function select(id) {
   selectedId = id;
-  const idx = state.sectors.findIndex((s) => s.id === id);
-  const s = state.sectors[idx];
-  if (!s) return;
-  map.setPaintProperty('sector-fill', 'fill-opacity', [
-    'case',
-    ['==', ['get', 'id'], ['literal', id]],
-    0.72,
-    0.5,
-  ]);
-  $('sel-info').textContent = `sector ${idx + 1} · ${Math.round(wedgeWidth(s))}°`;
+  const sel = findSel();
+  if (!sel) return;
+  if (sel.kind === 'sector') {
+    map.setPaintProperty('sector-fill', 'fill-opacity', [
+      'case',
+      ['==', ['get', 'id'], ['literal', id]],
+      0.72,
+      0.5,
+    ]);
+    $('btn-flip').hidden = false;
+    $('sel-info').textContent = `sector ${sel.idx + 1} · ${Math.round(wedgeWidth(sel.obj))}°`;
+  } else {
+    map.setPaintProperty('sector-fill', 'fill-opacity', 0.55);
+    $('btn-flip').hidden = true;
+    $('sel-info').textContent = `ray ${sel.idx + 1} · ${Math.round(bearing(state.pivot, sel.obj.p))}°`;
+  }
   $('selbar').hidden = false;
+  drawGeom();
   refreshMarkers();
 }
 function deselect() {
   selectedId = null;
-  if (map.getLayer('sector-fill'))
+  if (map && map.getLayer('sector-fill'))
     map.setPaintProperty('sector-fill', 'fill-opacity', 0.55);
   $('selbar').hidden = true;
-  refreshMarkers();
+  if (map) {
+    drawGeom();
+    refreshMarkers();
+  }
 }
-$('btn-del').onclick = () => {
+function deleteSelected() {
+  if (!selectedId) return;
+  snapshot();
   state.sectors = state.sectors.filter((s) => s.id !== selectedId);
+  state.rays = state.rays.filter((r) => r.id !== selectedId);
   deselect();
   render();
-};
+}
+$('btn-del').onclick = deleteSelected;
 $('btn-flip').onclick = () => {
-  const s = state.sectors.find((x) => x.id === selectedId);
-  if (!s) return;
-  s.flipped = !s.flipped;
+  const sel = findSel();
+  if (!sel || sel.kind !== 'sector') return;
+  snapshot();
+  sel.obj.flipped = !sel.obj.flipped;
   render();
-  select(s.id);
+  select(sel.obj.id);
 };
 
 /* ---------- toolbar ---------- */
+$('btn-undo').onclick = undo;
+
 $('btn-labels').onclick = () => {
+  snapshot();
   state.labels = !state.labels;
   $('btn-labels').classList.toggle('on', state.labels);
   map.setLayoutProperty('ray-label', 'visibility', state.labels ? 'visible' : 'none');
   save();
 };
 
-let is3d = false;
+/* 3D orbit: the camera is always locked to the viewpoint —
+   'in'  = viewpoint centred, camera circling and looking at it;
+   'out' = camera at the viewpoint, looking outward along the bearing. */
+let orbit = 'off'; // 'off' | 'in' | 'out'
+let anchoring = false;
+const ORBIT_OUT_M = 2500;
+
 $('btn-3d').onclick = () => {
-  is3d = !is3d;
-  map.easeTo({ pitch: is3d ? 60 : 0, duration: 500 });
-  if (map.getLayer('buildings-3d'))
-    map.setLayoutProperty('buildings-3d', 'visibility', is3d ? 'visible' : 'none');
-  $('btn-3d').classList.toggle('on', is3d);
+  orbit = orbit === 'off' ? 'in' : orbit === 'in' ? 'out' : 'off';
+  applyOrbit(true);
 };
+function applyOrbit(animate) {
+  const on = orbit !== 'off';
+  $('btn-3d').classList.toggle('on', on);
+  $('btn-3d').textContent = orbit === 'off' ? '3D' : orbit === 'in' ? '3D·in' : '3D·out';
+  if (map.getLayer('buildings-3d'))
+    map.setLayoutProperty('buildings-3d', 'visibility', on ? 'visible' : 'none');
+  if (!on) {
+    map.dragPan.enable();
+    map.easeTo({ pitch: 0, duration: 500 });
+    return;
+  }
+  if (!state.pivot) {
+    setHint('Place a viewpoint first');
+    orbit = 'off';
+    return applyOrbit(false);
+  }
+  map.dragPan.disable(); // panning is meaningless while locked to the point
+  anchorOrbit(animate, true);
+}
+function anchorOrbit(animate, setPitch) {
+  if (orbit === 'off' || !state.pivot) return;
+  const az = map.getBearing();
+  const opts =
+    orbit === 'in'
+      ? { center: state.pivot, bearing: az }
+      : { center: destination(state.pivot, az, ORBIT_OUT_M), bearing: az };
+  if (setPitch) opts.pitch = orbit === 'in' ? 65 : 75;
+  anchoring = true;
+  map.easeTo({ ...opts, duration: animate ? 450 : 0 });
+}
 
 $('btn-gps').onclick = () => {
   if (!navigator.geolocation) return;
@@ -377,9 +532,9 @@ $('btn-gps').onclick = () => {
       const c = [pos.coords.longitude, pos.coords.latitude];
       map.flyTo({ center: c, zoom: 15 });
       if (!state.pivot) {
+        snapshot();
         state.pivot = c;
-        mode = null;
-        clearHint();
+        clearTool();
         render();
       }
     },
@@ -388,14 +543,27 @@ $('btn-gps').onclick = () => {
   );
 };
 
-$('opacity').value = state.opacity;
-$('opacity').oninput = () => {
-  if (map && map.getLayer('elev-layer'))
-    map.setPaintProperty('elev-layer', 'raster-opacity', elevOpacity());
-  save();
-};
+window.addEventListener('keydown', (e) => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea') return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+    e.preventDefault();
+    deleteSelected();
+  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    undo();
+  } else if (e.key === 'Escape') {
+    clearTool();
+    deselect();
+  } else if (orbit !== 'off' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    anchoring = true;
+    map.easeTo({ bearing: map.getBearing() + (e.key === 'ArrowLeft' ? -12 : 12), duration: 200 });
+    setTimeout(() => anchorOrbit(false, false), 220);
+  }
+});
 
-/* ---------- sector geometry ---------- */
+/* ---------- geometry ---------- */
 function emptyFC() {
   return { type: 'FeatureCollection', features: [] };
 }
@@ -422,12 +590,12 @@ function wedgeFeature(s) {
     geometry: { type: 'Polygon', coordinates: [coords] },
   };
 }
-function rayFeatures(s) {
-  return [s.a, s.b].map((tip, idx) => {
+function edgeFeatures(s) {
+  return [s.a, s.b].map((tip) => {
     const brng = bearing(state.pivot, tip);
     return {
       type: 'Feature',
-      properties: { id: s.id, kind: 'ray', idx, brng },
+      properties: { id: s.id, kind: 'edge', brng },
       geometry: {
         type: 'LineString',
         coordinates: [state.pivot.slice(), destination(state.pivot, brng, WEDGE_RADIUS_M)],
@@ -435,24 +603,41 @@ function rayFeatures(s) {
     };
   });
 }
-
-function render() {
-  if (!map || !map.getSource('sectors')) return;
+function rayFeature(r) {
+  const brng = bearing(state.pivot, r.p);
+  return {
+    type: 'Feature',
+    properties: { id: r.id, kind: 'ray', brng, sel: r.id === selectedId },
+    geometry: {
+      type: 'LineString',
+      coordinates: [state.pivot.slice(), destination(state.pivot, brng, WEDGE_RADIUS_M)],
+    },
+  };
+}
+function geomFC() {
   const feats = [];
   if (state.pivot) {
     for (const s of state.sectors) {
       feats.push(wedgeFeature(s));
-      feats.push(...rayFeatures(s));
+      feats.push(...edgeFeatures(s));
     }
+    for (const r of state.rays) feats.push(rayFeature(r));
   }
-  map.getSource('sectors').setData({ type: 'FeatureCollection', features: feats });
+  return { type: 'FeatureCollection', features: feats };
+}
+function drawGeom() {
+  if (map && map.getSource('sectors')) map.getSource('sectors').setData(geomFC());
+}
+function render() {
+  drawGeom();
   refreshMarkers();
   save();
 }
 
 /* ---------- draggable handles ---------- */
 let pivotMarker = null;
-let tipMarkers = []; // [{id, markers:[m0,m1]}]
+let tipMarkers = []; // [{id, markers:[m,m]}]  for sectors
+let rayMarkers = []; // [{id, marker}]          for solo rays
 
 function makeEl(cls) {
   const d = document.createElement('div');
@@ -460,25 +645,31 @@ function makeEl(cls) {
   return d;
 }
 function refreshMarkers() {
-  // pivot
+  if (!map) return;
+
   if (state.pivot) {
     if (!pivotMarker) {
       pivotMarker = new maplibregl.Marker({ element: makeEl('pivot-handle'), draggable: true })
         .setLngLat(state.pivot)
         .addTo(map);
+      pivotMarker.on('dragstart', () => snapshot());
       pivotMarker.on('drag', () => {
         const l = pivotMarker.getLngLat();
         state.pivot = [l.lng, l.lat];
-        drawGeomOnly();
+        drawGeom();
       });
-      pivotMarker.on('dragend', () => render());
+      pivotMarker.on('dragend', () => {
+        render();
+        if (orbit !== 'off') anchorOrbit(true, false);
+      });
     } else {
       pivotMarker.setLngLat(state.pivot);
     }
   }
-  // tips — rebuild if the sector set changed
-  const ids = state.sectors.map((s) => s.id).join(',');
-  if (tipMarkers.map((t) => t.id).join(',') !== ids) {
+
+  // sector tip handles
+  const sids = state.sectors.map((s) => s.id).join(',');
+  if (tipMarkers.map((t) => t.id).join(',') !== sids) {
     tipMarkers.forEach((t) => t.markers.forEach((m) => m.remove()));
     tipMarkers = state.sectors.map((s) => ({
       id: s.id,
@@ -486,10 +677,11 @@ function refreshMarkers() {
         const m = new maplibregl.Marker({ element: makeEl('tip-handle'), draggable: true })
           .setLngLat(s[key])
           .addTo(map);
+        m.on('dragstart', () => snapshot());
         m.on('drag', () => {
           const l = m.getLngLat();
           s[key] = [l.lng, l.lat];
-          drawGeomOnly();
+          drawGeom();
         });
         m.on('dragend', () => {
           render();
@@ -505,20 +697,37 @@ function refreshMarkers() {
       t.markers[1].setLngLat(s.b);
     });
   }
-  // highlight selected
-  tipMarkers.forEach((t) => {
-    t.markers.forEach((m) =>
-      m.getElement().classList.toggle('sel', t.id === selectedId)
-    );
-  });
-}
-function drawGeomOnly() {
-  const feats = [];
-  for (const s of state.sectors) {
-    feats.push(wedgeFeature(s));
-    feats.push(...rayFeatures(s));
+
+  // solo ray tip handles
+  const rids = state.rays.map((r) => r.id).join(',');
+  if (rayMarkers.map((t) => t.id).join(',') !== rids) {
+    rayMarkers.forEach((t) => t.marker.remove());
+    rayMarkers = state.rays.map((r) => {
+      const m = new maplibregl.Marker({ element: makeEl('tip-handle'), draggable: true })
+        .setLngLat(r.p)
+        .addTo(map);
+      m.on('dragstart', () => snapshot());
+      m.on('drag', () => {
+        const l = m.getLngLat();
+        r.p = [l.lng, l.lat];
+        drawGeom();
+      });
+      m.on('dragend', () => {
+        render();
+        if (selectedId === r.id) select(r.id);
+      });
+      return { id: r.id, marker: m };
+    });
+  } else {
+    rayMarkers.forEach((t) => t.marker.setLngLat(state.rays.find((x) => x.id === t.id).p));
   }
-  map.getSource('sectors').setData({ type: 'FeatureCollection', features: feats });
+
+  tipMarkers.forEach((t) =>
+    t.markers.forEach((m) => m.getElement().classList.toggle('sel', t.id === selectedId))
+  );
+  rayMarkers.forEach((t) =>
+    t.marker.getElement().classList.toggle('sel', t.id === selectedId)
+  );
 }
 
 /* ---------- elevation overlay ---------- */
@@ -569,7 +778,7 @@ function updateOverlay() {
     }
   }
   if (got < GRID * GRID * 0.3) {
-    scheduleOverlay(500); // DEM tiles still loading
+    scheduleOverlay(500);
     return;
   }
   overlayReadyOnce = true;
@@ -599,4 +808,4 @@ function updateOverlay() {
 }
 
 /* ---------- go ---------- */
-boot();
+loadState().then(boot);
