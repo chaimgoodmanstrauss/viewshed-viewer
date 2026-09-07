@@ -58,13 +58,14 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 /* ---------- state + persistence ---------- */
 // The viewpoint is fixed. It comes from state.json if present, otherwise this.
 const DEFAULT_PIVOT = [-73.988, 40.7422];
-let state = { pivot: DEFAULT_PIVOT.slice(), sectors: [], rays: [], labels: false };
+let state = { pivot: DEFAULT_PIVOT.slice(), sectors: [], rays: [], labels: false, sky: false };
 
 const persistable = () => ({
   pivot: state.pivot,
   sectors: state.sectors,
   rays: state.rays,
   labels: state.labels,
+  sky: state.sky,
 });
 
 let saveTimer = null;
@@ -302,10 +303,41 @@ function boot() {
       paint: { 'text-color': '#0b3d91', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
     });
 
+    // sun / moon direction rays
+    map.addSource('sky', { type: 'geojson', data: emptyFC() });
+    map.addLayer({
+      id: 'sky-line',
+      type: 'line',
+      source: 'sky',
+      paint: {
+        'line-color': ['match', ['get', 'body'], 'sun', '#f59e0b', '#8fb0d8'],
+        'line-width': 2.5,
+        'line-opacity': ['case', ['get', 'up'], 0.95, 0.3],
+      },
+    });
+    map.addLayer({
+      id: 'sky-label',
+      type: 'symbol',
+      source: 'sky',
+      layout: {
+        'symbol-placement': 'line-center',
+        'text-field': ['get', 'label'],
+        'text-size': 12,
+        'text-offset': [0, -0.8],
+      },
+      paint: {
+        'text-color': ['match', ['get', 'body'], 'sun', '#b45309', '#3a5f8a'],
+        'text-halo-color': '#fff',
+        'text-halo-width': 1.5,
+      },
+    });
     $('btn-labels').classList.toggle('on', state.labels);
+    $('btn-sky').classList.toggle('on', state.sky);
 
     render();
     scheduleOverlay(60);
+    updateSky();
+    setInterval(updateSky, 60000);
   });
 
   map.on('moveend', () => scheduleOverlay());
@@ -487,6 +519,45 @@ $('btn-labels').onclick = () => {
   map.setLayoutProperty('ray-label', 'visibility', state.labels ? 'visible' : 'none');
   save();
 };
+
+$('btn-sky').onclick = () => {
+  state.sky = !state.sky;
+  $('btn-sky').classList.toggle('on', state.sky);
+  updateSky();
+  save();
+};
+// rays from the viewpoint toward the sun and moon, for the current time
+function updateSky() {
+  if (!map || !map.getSource('sky')) return;
+  if (!state.sky || typeof SunCalc === 'undefined') {
+    map.getSource('sky').setData(emptyFC());
+    return;
+  }
+  const [lng, lat] = state.pivot;
+  const now = new Date();
+  const bodies = [
+    { body: 'sun', glyph: '☀', pos: SunCalc.getPosition(now, lat, lng) },
+    { body: 'moon', glyph: '☾', pos: SunCalc.getMoonPosition(now, lat, lng) },
+  ];
+  const feats = bodies.map(({ body, glyph, pos }) => {
+    const brng = (pos.azimuth * 180) / Math.PI + 180; // SunCalc: 0 = south, +west
+    const altDeg = (pos.altitude * 180) / Math.PI;
+    const up = altDeg > 0;
+    return {
+      type: 'Feature',
+      properties: {
+        body,
+        up,
+        label: `${glyph} ${Math.round((brng % 360 + 360) % 360)}° · alt ${Math.round(altDeg)}°`,
+      },
+      geometry: {
+        type: 'LineString',
+        coordinates: [state.pivot.slice(), destination(state.pivot, brng, WEDGE_RADIUS_M)],
+      },
+    };
+  });
+  map.getSource('sky').setData({ type: 'FeatureCollection', features: feats });
+}
 
 /* 3D flythrough locked to the fixed viewpoint.
    The camera looks at a point that sits `travel` metres out from the viewpoint

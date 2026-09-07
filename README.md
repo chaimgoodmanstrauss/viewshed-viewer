@@ -33,6 +33,9 @@ also works, but then state only lives in `localStorage`.
   it at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are
   disabled while locked. Buildings extrude — tap for height.
 - `123°` toggles bearing labels.
+- `☀︎☾` toggles rays from the viewpoint toward the **sun and moon** for the current
+  time (recomputed each minute). Solid when the body is above the horizon, faint
+  when below; label shows compass bearing and altitude. Uses SunCalc.
 
 Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevation
 range within the current view (legend shows it), fixed at 0.4 opacity, below
@@ -46,7 +49,8 @@ rays, label toggle. `server.py` rewrites `state.json` on every edit.
 - Base map, terrain-RGB DEM, building heights: **MapTiler** (`streets-v2`,
   `terrain-rgb-v2`, `openmaptiles`). Client key hardcoded in `app.js` (`KEY`) —
   lock it down with allowed-origins in the MapTiler dashboard.
-- [MapLibre GL JS](https://maplibre.org/) 5.6.0, [maplibre-contour](https://github.com/onthegomap/maplibre-contour) (loaded, reserved for contour lines).
+- [MapLibre GL JS](https://maplibre.org/) 5.6.0, [SunCalc](https://github.com/mourner/suncalc) 1.9.0,
+  [maplibre-contour](https://github.com/onthegomap/maplibre-contour) (loaded, reserved for contour lines).
 
 ## Files
 
