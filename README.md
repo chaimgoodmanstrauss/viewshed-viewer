@@ -28,8 +28,8 @@ also works, but then state only lives in `localStorage`.
   toward it, at a constant zoom/pitch (`ZOOM_3D` / `PITCH_3D`) — so buildings keep
   the same apparent size however far out you go, and stay individually readable.
   Drag-rotate or ←/→ swing the bearing around the viewpoint; wheel or ↑/↓ travel
-  in/out along the ray. Pan and scroll-zoom are disabled while locked. Buildings
-  extrude — tap for height.
+  in/out along the ray; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are
+  disabled while locked. Buildings extrude — tap for height.
 - `123°` toggles bearing labels.
 
 Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevation

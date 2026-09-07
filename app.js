@@ -178,7 +178,7 @@ function boot() {
     center: state.pivot,
     zoom: 14,
     pitch: 0,
-    maxPitch: 75,
+    maxPitch: 85,
     attributionControl: { compact: true },
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
@@ -496,8 +496,8 @@ let orbit = false;
 let anchoring = false;
 let az3d = 0; // ray bearing out from the viewpoint
 let travel = 500; // metres from the viewpoint to the look-at point
-const PITCH_3D = 72;
-const ZOOM_3D = 16.5;
+let pitch3d = 72; // [ / ] keys
+let zoom3d = 16.5; // - / = keys
 const TRAVEL_MIN = 40;
 const TRAVEL_MAX = WEDGE_RADIUS_M;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -525,8 +525,8 @@ function anchor3d(animate) {
   map.easeTo({
     center: lookAt,
     bearing: (az3d + 180) % 360, // face back toward the viewpoint
-    pitch: PITCH_3D,
-    zoom: ZOOM_3D,
+    pitch: pitch3d,
+    zoom: zoom3d,
     duration: animate ? 450 : 0,
   });
 }
@@ -550,6 +550,14 @@ window.addEventListener('keydown', (e) => {
   } else if (orbit && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
     travel = clamp(travel * (e.key === 'ArrowUp' ? 0.8 : 1.25), TRAVEL_MIN, TRAVEL_MAX);
+    anchor3d(true);
+  } else if (orbit && (e.key === '[' || e.key === ']')) {
+    e.preventDefault();
+    pitch3d = clamp(pitch3d + (e.key === '[' ? -4 : 4), 0, 85);
+    anchor3d(true);
+  } else if (orbit && (e.key === '-' || e.key === '_' || e.key === '=' || e.key === '+')) {
+    e.preventDefault();
+    zoom3d = clamp(zoom3d + (e.key === '-' || e.key === '_' ? -0.5 : 0.5), 12, 20);
     anchor3d(true);
   }
 });
