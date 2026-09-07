@@ -60,12 +60,30 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const DEFAULT_PIVOT = [-73.988, 40.7422];
 let state = { pivot: DEFAULT_PIVOT.slice(), sectors: [], rays: [], labels: false, sky: false };
 
+let viewReady = false;
+function captureView() {
+  if (!map || !viewReady) return state.view || null;
+  return {
+    orbit,
+    az3d,
+    travel,
+    facing,
+    pitch3d,
+    zoom3d,
+    center: map.getCenter().toArray(),
+    zoom: map.getZoom(),
+    bearing: map.getBearing(),
+    pitch: map.getPitch(),
+  };
+}
+
 const persistable = () => ({
   pivot: state.pivot,
   sectors: state.sectors,
   rays: state.rays,
   labels: state.labels,
   sky: state.sky,
+  view: captureView(),
 });
 
 let saveTimer = null;
@@ -338,11 +356,13 @@ function boot() {
     scheduleOverlay(60);
     updateSky();
     setInterval(updateSky, 60000);
+    restoreView();
   });
 
   map.on('moveend', () => scheduleOverlay());
   map.on('moveend', () => {
     anchoring = false;
+    save();
   });
   // drag-rotate orbits the ray bearing around the fixed viewpoint
   map.on('rotateend', () => {
@@ -604,6 +624,29 @@ function anchor3d(animate) {
   });
 }
 
+// restore the saved camera position/view on load
+function restoreView() {
+  viewReady = true;
+  const v = state.view;
+  if (!v) return;
+  if (v.orbit) {
+    orbit = true;
+    az3d = v.az3d ?? 0;
+    travel = v.travel ?? 500;
+    facing = v.facing ?? 1;
+    pitch3d = v.pitch3d ?? pitch3d;
+    zoom3d = v.zoom3d ?? zoom3d;
+    $('btn-3d').classList.add('on');
+    if (map.getLayer('buildings-3d'))
+      map.setLayoutProperty('buildings-3d', 'visibility', 'visible');
+    map.dragPan.disable();
+    map.scrollZoom.disable();
+    anchor3d(false);
+  } else if (Array.isArray(v.center)) {
+    map.jumpTo({ center: v.center, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch });
+  }
+}
+
 window.addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea') return;
@@ -618,11 +661,15 @@ window.addEventListener('keydown', (e) => {
     deselect();
   } else if (orbit && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    az3d = (az3d + (e.key === 'ArrowLeft' ? 1.6 : -1.6) + 360) % 360;
+    // step grows with how far out the camera is: (D miles / 1.5) * base
+    const miles = Math.abs(travel) / 1609.344;
+    const step = clamp(1.6 * (miles / 1.5), 0.05, 30);
+    const dir = e.key === 'ArrowLeft' ? -1 : 1;
+    az3d = (az3d + dir * step * facing + 360) % 360;
     anchor3d(true);
   } else if (orbit && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
-    const d = (e.key === 'ArrowUp' ? -1 : 1) * Math.max(40, Math.abs(travel) * 0.25);
+    const d = (e.key === 'ArrowUp' ? 1 : -1) * Math.max(40, Math.abs(travel) * 0.25);
     travel = clamp(travel + d, -TRAVEL_MAX, TRAVEL_MAX);
     anchor3d(true);
   } else if (orbit && (e.key === 'f' || e.key === 'F')) {

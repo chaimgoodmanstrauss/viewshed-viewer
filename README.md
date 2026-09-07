@@ -27,11 +27,12 @@ also works, but then state only lives in `localStorage`.
   a point `travel` m out from the viewpoint along bearing `az3d`, facing back
   toward it, at a constant zoom/pitch (`ZOOM_3D` / `PITCH_3D`) — so buildings keep
   the same apparent size however far out you go, and stay individually readable.
-  ←/→ swing the bearing around the viewpoint; wheel or ↑/↓ travel along the ray
-  (past the viewpoint and out the far side — `travel` may go negative); `f` spins
-  the camera 180° between looking back at the viewpoint and looking outward with
-  it at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are
-  disabled while locked. Buildings extrude — tap for height.
+  ←/→ swing the bearing around the viewpoint (step scales with distance out —
+  ≈ `D_miles / 1.5 × 1.6°`); ↑/↓ or wheel travel out/in along the ray (past the
+  viewpoint and out the far side — `travel` may go negative); `f` spins the
+  camera 180° between looking back at the viewpoint and looking outward with it
+  at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are disabled
+  while locked. Buildings extrude — tap for height.
 - `123°` toggles bearing labels.
 - `☀︎☾` toggles rays from the viewpoint toward the **sun and moon** for the current
   time (recomputed each minute). Solid when the body is above the horizon, faint
@@ -42,7 +43,9 @@ range within the current view (legend shows it), fixed at 0.4 opacity, below
 roads/labels.
 
 State (`state.json`, committed; `localStorage` as fallback): viewpoint, sectors,
-rays, label toggle. `server.py` rewrites `state.json` on every edit.
+rays, label + sky toggles, and the camera view (2D centre/zoom/bearing/pitch, or
+the full 3D orbit state) — restored on load. `server.py` rewrites `state.json` on
+every edit and on camera moves.
 
 ## Data
 
