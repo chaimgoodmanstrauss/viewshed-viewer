@@ -24,9 +24,10 @@ also works, but then state only lives in `localStorage`.
   `flip arc` (sectors only) or `delete` / the **Delete** / Backspace key.
 - **↶ / ⌘Z** — undo (covers place, add, move, flip, delete, label toggle).
 - **3D** — cycles off → `3D·in` → `3D·out`. Both lock the camera to the viewpoint:
-  *in* keeps it centred with the camera circling and looking at it; *out* puts the
-  camera at the viewpoint looking outward. Drag-rotate or ←/→ to swing the bearing;
-  panning is disabled while locked. Buildings extrude in 3D — tap one for its height.
+  *in* keeps it centred with the camera circling and looking at it; *out* sits the
+  camera at the viewpoint ~500 ft up (`EYE_M`) looking outward, and holds that low
+  altitude however far the view is pulled back. Drag-rotate or ←/→ swings the
+  bearing; panning is disabled while locked. Buildings extrude — tap for height.
 - `123°` toggles bearing labels.
 
 Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevation

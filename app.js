@@ -473,10 +473,12 @@ $('btn-labels').onclick = () => {
 
 /* 3D orbit: the camera is always locked to the viewpoint —
    'in'  = viewpoint centred, camera circling and looking at it;
-   'out' = camera at the viewpoint, looking outward along the bearing. */
+   'out' = camera sits at the viewpoint ~500 ft up, looking outward. It stays
+           at that low altitude no matter how far the view is pulled back. */
 let orbit = 'off'; // 'off' | 'in' | 'out'
 let anchoring = false;
 const ORBIT_OUT_M = 2500;
+const EYE_M = 150; // ~490 ft above ground for the 'out' view
 
 $('btn-3d').onclick = () => {
   orbit = orbit === 'off' ? 'in' : orbit === 'in' ? 'out' : 'off';
@@ -504,13 +506,26 @@ function applyOrbit(animate) {
 function anchorOrbit(animate, setPitch) {
   if (orbit === 'off' || !state.pivot) return;
   const az = map.getBearing();
-  const opts =
-    orbit === 'in'
-      ? { center: state.pivot, bearing: az }
-      : { center: destination(state.pivot, az, ORBIT_OUT_M), bearing: az };
-  if (setPitch) opts.pitch = orbit === 'in' ? 65 : 75;
+
+  if (orbit === 'in') {
+    const opts = { center: state.pivot, bearing: az };
+    if (setPitch) opts.pitch = 65;
+    anchoring = true;
+    map.easeTo({ ...opts, duration: animate ? 450 : 0 });
+    return;
+  }
+
+  // 'out': free camera pinned low over the viewpoint, aimed down-bearing.
+  const g = map.queryTerrainElevation(state.pivot);
+  const cam = map.getFreeCameraOptions();
+  cam.position = maplibregl.MercatorCoordinate.fromLngLat(
+    { lng: state.pivot[0], lat: state.pivot[1] },
+    (g == null ? 0 : g) + EYE_M
+  );
+  const look = destination(state.pivot, az, WEDGE_RADIUS_M);
+  cam.lookAtPoint({ lng: look[0], lat: look[1] });
   anchoring = true;
-  map.easeTo({ ...opts, duration: animate ? 450 : 0 });
+  map.setFreeCameraOptions(cam);
 }
 
 window.addEventListener('keydown', (e) => {
