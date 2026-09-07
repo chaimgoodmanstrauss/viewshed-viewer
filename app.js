@@ -547,7 +547,7 @@ window.addEventListener('keydown', (e) => {
     deselect();
   } else if (orbit && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    az3d = (az3d + (e.key === 'ArrowLeft' ? 8 : -8) + 360) % 360;
+    az3d = (az3d + (e.key === 'ArrowLeft' ? 1.6 : -1.6) + 360) % 360;
     anchor3d(true);
   } else if (orbit && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
