@@ -48,7 +48,9 @@ function destination(origin, brng, distM) {
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 /* ---------- state ---------- */
-let state = { pivot: null, sectors: [], labels: false, opacity: 70 };
+let state = { pivot: null, sectors: [], labels: false, opacity: 55 };
+// slider 0-100 maps to a 0-0.5 wash so the basemap stays readable at any setting
+const elevOpacity = () => (+$('opacity').value / 100) * 0.5;
 try {
   const raw = localStorage.getItem(STORE_KEY);
   if (raw) state = Object.assign(state, JSON.parse(raw));
@@ -135,7 +137,12 @@ function boot() {
     });
     map.setTerrain({ source: 'terrain-dem', exaggeration: 1 });
 
-    firstSymbolId = (map.getStyle().layers.find((l) => l.type === 'symbol') || {}).id;
+    const layers = map.getStyle().layers;
+    firstSymbolId = (layers.find((l) => l.type === 'symbol') || {}).id;
+    // put the topo wash below roads/labels so the basemap stays legible
+    const elevBefore = (layers.find(
+      (l) => l.type === 'line' || l.type === 'symbol' || /road|bridge|tunnel/.test(l.id)
+    ) || {}).id;
 
     // elevation overlay (image source, redrawn per frame from a canvas)
     map.addSource('elev', {
@@ -148,9 +155,9 @@ function boot() {
         id: 'elev-layer',
         type: 'raster',
         source: 'elev',
-        paint: { 'raster-opacity': state.opacity / 100, 'raster-resampling': 'linear' },
+        paint: { 'raster-opacity': elevOpacity(), 'raster-resampling': 'linear' },
       },
-      firstSymbolId
+      elevBefore
     );
     overlayAdded = true;
 
@@ -384,7 +391,7 @@ $('btn-gps').onclick = () => {
 $('opacity').value = state.opacity;
 $('opacity').oninput = () => {
   if (map && map.getLayer('elev-layer'))
-    map.setPaintProperty('elev-layer', 'raster-opacity', +$('opacity').value / 100);
+    map.setPaintProperty('elev-layer', 'raster-opacity', elevOpacity());
   save();
 };
 
