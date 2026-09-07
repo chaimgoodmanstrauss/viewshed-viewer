@@ -27,8 +27,10 @@ also works, but then state only lives in `localStorage`.
   a point `travel` m out from the viewpoint along bearing `az3d`, facing back
   toward it, at a constant zoom/pitch (`ZOOM_3D` / `PITCH_3D`) — so buildings keep
   the same apparent size however far out you go, and stay individually readable.
-  Drag-rotate or ←/→ swing the bearing around the viewpoint; wheel or ↑/↓ travel
-  in/out along the ray; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are
+  ←/→ swing the bearing around the viewpoint; wheel or ↑/↓ travel along the ray
+  (past the viewpoint and out the far side — `travel` may go negative); `f` spins
+  the camera 180° between looking back at the viewpoint and looking outward with
+  it at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are
   disabled while locked. Buildings extrude — tap for height.
 - `123°` toggles bearing labels.
 

@@ -315,18 +315,20 @@ function boot() {
   // drag-rotate orbits the ray bearing around the fixed viewpoint
   map.on('rotateend', () => {
     if (!orbit || anchoring) return;
-    const newAz = (map.getBearing() + 180) % 360;
+    const newAz = (map.getBearing() - (facing === 1 ? 180 : 0) + 720) % 360;
     if (Math.abs(((newAz - az3d + 540) % 360) - 180) < 0.5) return; // no real change
     az3d = newAz;
     anchor3d(false);
   });
-  // wheel travels along the ray instead of zooming (stay at a constant scale)
+  // wheel travels along the ray instead of zooming (stay at a constant scale);
+  // travel may go negative to fly past the viewpoint
   map.getContainer().addEventListener(
     'wheel',
     (e) => {
       if (!orbit) return;
       e.preventDefault();
-      travel = clamp(travel * Math.exp(e.deltaY * 0.0016), TRAVEL_MIN, TRAVEL_MAX);
+      const step = Math.sign(e.deltaY || 1) * Math.max(40, Math.abs(travel) * 0.2);
+      travel = clamp(travel + step, -TRAVEL_MAX, TRAVEL_MAX);
       anchor3d(false);
     },
     { passive: false }
@@ -495,10 +497,10 @@ $('btn-labels').onclick = () => {
 let orbit = false;
 let anchoring = false;
 let az3d = 0; // ray bearing out from the viewpoint
-let travel = 500; // metres from the viewpoint to the look-at point
+let travel = 500; // metres along the ray to the look-at point (may be negative)
+let facing = 1; // 1 = look back toward the viewpoint, -1 = look outward (viewpoint at your back)
 let pitch3d = 72; // [ / ] keys
 let zoom3d = 16.5; // - / = keys
-const TRAVEL_MIN = 40;
 const TRAVEL_MAX = WEDGE_RADIUS_M;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -508,7 +510,7 @@ $('btn-3d').onclick = () => {
   if (map.getLayer('buildings-3d'))
     map.setLayoutProperty('buildings-3d', 'visibility', orbit ? 'visible' : 'none');
   if (orbit) {
-    az3d = (map.getBearing() + 180) % 360; // keep the current facing
+    az3d = (map.getBearing() - (facing === 1 ? 180 : 0) + 720) % 360;
     map.dragPan.disable();
     map.scrollZoom.disable();
     anchor3d(true);
@@ -524,7 +526,7 @@ function anchor3d(animate) {
   anchoring = true;
   map.easeTo({
     center: lookAt,
-    bearing: (az3d + 180) % 360, // face back toward the viewpoint
+    bearing: (az3d + (facing === 1 ? 180 : 0)) % 360,
     pitch: pitch3d,
     zoom: zoom3d,
     duration: animate ? 450 : 0,
@@ -545,11 +547,16 @@ window.addEventListener('keydown', (e) => {
     deselect();
   } else if (orbit && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    az3d = (az3d + (e.key === 'ArrowLeft' ? -8 : 8) + 360) % 360;
+    az3d = (az3d + (e.key === 'ArrowLeft' ? 8 : -8) + 360) % 360;
     anchor3d(true);
   } else if (orbit && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
-    travel = clamp(travel * (e.key === 'ArrowUp' ? 0.8 : 1.25), TRAVEL_MIN, TRAVEL_MAX);
+    const d = (e.key === 'ArrowUp' ? -1 : 1) * Math.max(40, Math.abs(travel) * 0.25);
+    travel = clamp(travel + d, -TRAVEL_MAX, TRAVEL_MAX);
+    anchor3d(true);
+  } else if (orbit && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault();
+    facing = -facing; // spin 180°: toward the viewpoint <-> outward
     anchor3d(true);
   } else if (orbit && (e.key === '[' || e.key === ']')) {
     e.preventDefault();
