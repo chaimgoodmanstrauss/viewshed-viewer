@@ -15,8 +15,8 @@ also works, but then state only lives in `localStorage`.
 
 ## Use
 
-- **Viewpoint** — tap the map once to place it; drag the blue dot to move it. Every
-  ray and sector re-pivots on it live.
+- **Viewpoint** — fixed. It loads from `state.json` (committed) on start. To move
+  it, open once with `?at=<lat>,<lng>` and it's saved; there is no in-app control.
 - **＋ sector** — then tap the two edges. Each edge is a ray from the viewpoint
   through the tapped point; the shaded wedge between them is "blocked".
 - **＋ ray** — tap one point for a single ray from the viewpoint, no shading.
@@ -27,13 +27,14 @@ also works, but then state only lives in `localStorage`.
   *in* keeps it centred with the camera circling and looking at it; *out* puts the
   camera at the viewpoint looking outward. Drag-rotate or ←/→ to swing the bearing;
   panning is disabled while locked. Buildings extrude in 3D — tap one for its height.
-- `123°` toggles bearing labels. `⌖` centres on device location.
+- `123°` toggles bearing labels.
 
 Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevation
 range within the current view (legend shows it), fixed at 0.4 opacity, below
 roads/labels.
 
-State (`state.json` + `localStorage`): viewpoint, sectors, rays, label toggle.
+State (`state.json`, committed; `localStorage` as fallback): viewpoint, sectors,
+rays, label toggle. `server.py` rewrites `state.json` on every edit.
 
 ## Data
 

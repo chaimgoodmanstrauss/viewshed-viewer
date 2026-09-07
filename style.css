@@ -110,7 +110,7 @@ body {
   background: #1f6feb;
   border: 3px solid #fff;
   box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 1px 4px rgba(0,0,0,0.4);
-  cursor: move;
+  cursor: default;
 }
 .tip-handle {
   width: 26px; height: 26px;

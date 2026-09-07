@@ -56,7 +56,9 @@ function destination(origin, brng, distM) {
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 /* ---------- state + persistence ---------- */
-let state = { pivot: null, sectors: [], rays: [], labels: false };
+// The viewpoint is fixed. It comes from state.json if present, otherwise this.
+const DEFAULT_PIVOT = [-73.9857, 40.7484];
+let state = { pivot: DEFAULT_PIVOT.slice(), sectors: [], rays: [], labels: false };
 
 const persistable = () => ({
   pivot: state.pivot,
@@ -86,13 +88,21 @@ async function loadState() {
     const r = await fetch('state.json', { cache: 'no-store' });
     if (r.ok) {
       Object.assign(state, await r.json());
-      return;
+    } else {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) Object.assign(state, JSON.parse(raw));
     }
   } catch (e) {}
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) Object.assign(state, JSON.parse(raw));
-  } catch (e) {}
+  if (!Array.isArray(state.pivot) || state.pivot.length !== 2)
+    state.pivot = DEFAULT_PIVOT.slice();
+  state.sectors = state.sectors || [];
+  state.rays = state.rays || [];
+  // one-time seed of the fixed viewpoint: ?at=<lat>,<lng>
+  const at = new URLSearchParams(location.search).get('at');
+  if (at) {
+    const [lat, lng] = at.split(',').map(Number);
+    if (isFinite(lat) && isFinite(lng)) state.pivot = [lng, lat];
+  }
 }
 
 /* ---------- undo ---------- */
@@ -165,8 +175,8 @@ function boot() {
   map = new maplibregl.Map({
     container: 'map',
     style: `https://api.maptiler.com/maps/streets-v2/style.json?key=${KEY}`,
-    center: state.pivot || [-73.9857, 40.7484],
-    zoom: state.pivot ? 14 : 12,
+    center: state.pivot,
+    zoom: 14,
     pitch: 0,
     maxPitch: 75,
     attributionControl: { compact: true },
@@ -296,11 +306,6 @@ function boot() {
 
     render();
     scheduleOverlay(60);
-
-    if (!state.pivot) {
-      mode = 'pivot';
-      setHint('Tap the map to place your viewpoint');
-    }
   });
 
   map.on('moveend', () => scheduleOverlay());
@@ -344,27 +349,17 @@ function boot() {
 }
 
 /* ---------- interaction modes ---------- */
-let mode = null; // null | 'pivot' | 'add-a' | 'add-b' | 'ray'
+let mode = null; // null | 'add-a' | 'add-b' | 'ray'
 let pendingA = null;
 let selectedId = null;
 
 $('btn-add').onclick = () => {
-  if (!state.pivot) {
-    mode = 'pivot';
-    setHint('Tap the map to place your viewpoint');
-    return;
-  }
   mode = 'add-a';
   pendingA = null;
   setActiveTool('btn-add');
   setHint('Tap the first edge of the sector');
 };
 $('btn-ray').onclick = () => {
-  if (!state.pivot) {
-    mode = 'pivot';
-    setHint('Tap the map to place your viewpoint');
-    return;
-  }
   mode = 'ray';
   setActiveTool('btn-ray');
   setHint('Tap a point to aim the ray');
@@ -382,13 +377,6 @@ function clearTool() {
 function onMapClick(e) {
   const ll = [e.lngLat.lng, e.lngLat.lat];
 
-  if (mode === 'pivot') {
-    snapshot();
-    state.pivot = ll;
-    clearTool();
-    render();
-    return;
-  }
   if (mode === 'ray') {
     snapshot();
     state.rays.push({ id: uid(), p: ll });
@@ -525,24 +513,6 @@ function anchorOrbit(animate, setPitch) {
   map.easeTo({ ...opts, duration: animate ? 450 : 0 });
 }
 
-$('btn-gps').onclick = () => {
-  if (!navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      const c = [pos.coords.longitude, pos.coords.latitude];
-      map.flyTo({ center: c, zoom: 15 });
-      if (!state.pivot) {
-        snapshot();
-        state.pivot = c;
-        clearTool();
-        render();
-      }
-    },
-    () => setHint('Location unavailable'),
-    { enableHighAccuracy: true, timeout: 8000 }
-  );
-};
-
 window.addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea') return;
@@ -647,24 +617,11 @@ function makeEl(cls) {
 function refreshMarkers() {
   if (!map) return;
 
-  if (state.pivot) {
-    if (!pivotMarker) {
-      pivotMarker = new maplibregl.Marker({ element: makeEl('pivot-handle'), draggable: true })
-        .setLngLat(state.pivot)
-        .addTo(map);
-      pivotMarker.on('dragstart', () => snapshot());
-      pivotMarker.on('drag', () => {
-        const l = pivotMarker.getLngLat();
-        state.pivot = [l.lng, l.lat];
-        drawGeom();
-      });
-      pivotMarker.on('dragend', () => {
-        render();
-        if (orbit !== 'off') anchorOrbit(true, false);
-      });
-    } else {
-      pivotMarker.setLngLat(state.pivot);
-    }
+  if (state.pivot && !pivotMarker) {
+    // fixed viewpoint — display only, not draggable
+    pivotMarker = new maplibregl.Marker({ element: makeEl('pivot-handle') })
+      .setLngLat(state.pivot)
+      .addTo(map);
   }
 
   // sector tip handles
