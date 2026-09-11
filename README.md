@@ -24,13 +24,17 @@ also works, but then state only lives in `localStorage`.
   midpoint of the ray, always upright. Tap a wedge or ray line to select it; then
   `flip arc` (sectors only) or `delete` / the **Delete** / Backspace key.
 - **↶ / ⌘Z** — undo (covers place, add, move, flip, delete, label toggle).
-- **3D** — toggles a flythrough locked to the fixed viewpoint. The camera looks at
-  a point `travel` m out from the viewpoint along bearing `az3d`, facing back
-  toward it, at a constant zoom/pitch (`ZOOM_3D` / `PITCH_3D`) — so buildings keep
-  the same apparent size however far out you go, and stay individually readable.
-  ←/→ swing the bearing around the viewpoint (step scales with distance out —
-  ≈ `D_miles / 1.5 × 1.6°`); ↑/↓ or wheel travel out/in along the ray (past the
-  viewpoint and out the far side — `travel` may go negative); `f` spins the
+- **3D** — toggles a flythrough locked to the fixed viewpoint, keeping whatever
+  point is centred on screen as the look-at point (no jump on toggle either way).
+  The camera looks at a point `travel` m out from the viewpoint along bearing
+  `az3d`, facing back toward it, at a constant zoom/pitch (`ZOOM_3D` / `PITCH_3D`)
+  — so buildings keep the same apparent size however far out you go, and stay
+  individually readable. **Click-drag the scene** to look around: horizontal
+  drag swings the bearing, vertical drag tilts. ←/→ do the same in finer steps
+  (scaling with distance out — ≈ `D_miles / 1.5 × 1.6°`); ↑/↓ or wheel travel
+  out/in along the ray, in small steps for slow, controllable forward/back
+  motion (past the viewpoint and out the far side — `travel` may go negative);
+  `f` spins the
   camera 180° between looking back at the viewpoint and looking outward with it
   at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are disabled
   while locked. Buildings extrude — tap one for its name, height/levels, and

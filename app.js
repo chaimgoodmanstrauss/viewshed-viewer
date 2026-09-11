@@ -53,6 +53,14 @@ function destination(origin, brng, distM) {
     );
   return [((toDeg(lng2) + 540) % 360) - 180, toDeg(lat2)];
 }
+function distance(a, b) {
+  const lat1 = toRad(a[1]),
+    lat2 = toRad(b[1]);
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 async function reverseGeocode(lng, lat) {
@@ -417,18 +425,26 @@ function boot() {
     anchor3d(false);
   });
   // wheel travels along the ray instead of zooming (stay at a constant scale);
-  // travel may go negative to fly past the viewpoint
+  // travel may go negative to fly past the viewpoint. Finely stepped, so
+  // forward/back motion stays slow and controllable.
   map.getContainer().addEventListener(
     'wheel',
     (e) => {
       if (!orbit) return;
       e.preventDefault();
-      const step = Math.sign(e.deltaY || 1) * Math.max(40, Math.abs(travel) * 0.2);
+      const step = Math.sign(e.deltaY || 1) * Math.max(10, Math.abs(travel) * 0.05);
       travel = clamp(travel + step, -TRAVEL_MAX, TRAVEL_MAX);
       anchor3d(false);
     },
     { passive: false }
   );
+  // click-drag to look around while locked in 3D (see sceneDrag* above)
+  map.getContainer().addEventListener('mousedown', sceneDragBegin);
+  map.getContainer().addEventListener('touchstart', sceneDragBegin, { passive: true });
+  window.addEventListener('mousemove', sceneDragMove);
+  window.addEventListener('touchmove', sceneDragMove, { passive: false });
+  window.addEventListener('mouseup', sceneDragEnd);
+  window.addEventListener('touchend', sceneDragEnd);
   map.on('idle', () => {
     if (!overlayReadyOnce) scheduleOverlay(50);
   });
@@ -666,16 +682,50 @@ $('btn-3d').onclick = () => {
   if (map.getLayer('buildings-3d'))
     map.setLayoutProperty('buildings-3d', 'visibility', orbit ? 'visible' : 'none');
   if (orbit) {
-    az3d = (map.getBearing() - (facing === 1 ? 180 : 0) + 720) % 360;
+    // keep whatever point is currently centred on screen as the look-at point,
+    // so toggling into 3D doesn't jump the view
+    const cur = map.getCenter().toArray();
+    az3d = ((bearing(state.pivot, cur) % 360) + 360) % 360;
+    travel = distance(state.pivot, cur);
     map.dragPan.disable();
+    map.dragRotate.disable(); // replaced by our own click-drag look-around
     map.scrollZoom.disable();
     anchor3d(true);
   } else {
     map.dragPan.enable();
+    map.dragRotate.enable();
     map.scrollZoom.enable();
-    map.easeTo({ pitch: 0, zoom: 15, duration: 400 });
+    map.easeTo({ pitch: 0, zoom: 15, duration: 400 }); // centre point is untouched
   }
 };
+
+// click-drag to look around while locked in 3D: horizontal = bearing (az3d),
+// vertical = tilt (pitch3d). Forward/back stays on wheel / arrow keys.
+let sceneDragging = false;
+let sceneDragStart = null;
+function scenePointer(e) {
+  return e.touches ? e.touches[0] : e;
+}
+function sceneDragBegin(e) {
+  if (!orbit) return;
+  if (e.type === 'mousedown' && e.button !== 0) return;
+  sceneDragging = true;
+  const p = scenePointer(e);
+  sceneDragStart = { x: p.clientX, y: p.clientY, az: az3d, pitch: pitch3d };
+}
+function sceneDragMove(e) {
+  if (!sceneDragging) return;
+  const p = scenePointer(e);
+  const dx = p.clientX - sceneDragStart.x;
+  const dy = p.clientY - sceneDragStart.y;
+  az3d = (sceneDragStart.az + dx * 0.2 * facing + 720) % 360;
+  pitch3d = clamp(sceneDragStart.pitch - dy * 0.15, 0, 85);
+  anchor3d(false);
+  e.preventDefault();
+}
+function sceneDragEnd() {
+  sceneDragging = false;
+}
 function anchor3d(animate) {
   if (!orbit || !state.pivot) return;
   const lookAt = destination(state.pivot, az3d, travel);
@@ -705,6 +755,7 @@ function restoreView() {
     if (map.getLayer('buildings-3d'))
       map.setLayoutProperty('buildings-3d', 'visibility', 'visible');
     map.dragPan.disable();
+    map.dragRotate.disable();
     map.scrollZoom.disable();
     anchor3d(false);
   } else if (Array.isArray(v.center)) {
@@ -734,7 +785,7 @@ window.addEventListener('keydown', (e) => {
     anchor3d(true);
   } else if (orbit && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
-    const d = (e.key === 'ArrowUp' ? 1 : -1) * Math.max(40, Math.abs(travel) * 0.25);
+    const d = (e.key === 'ArrowUp' ? 1 : -1) * Math.max(10, Math.abs(travel) * 0.06);
     travel = clamp(travel + d, -TRAVEL_MAX, TRAVEL_MAX);
     anchor3d(true);
   } else if (orbit && (e.key === 'f' || e.key === 'F')) {
