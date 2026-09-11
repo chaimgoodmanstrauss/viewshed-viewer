@@ -41,7 +41,12 @@ also works, but then state only lives in `localStorage`.
   reverse-geocoded address (MapTiler Geocoding). Tapping one selects it — footprint
   outlined and a pin dropped on it — one at a time; the highlight survives the
   2D/3D toggle and clears on the next tap of empty ground or another building.
-- `123°` toggles bearing labels.
+- `123°` toggles bearing labels. All bearings (ray/edge labels, selection info,
+  drag readout, sun/moon) are shown to 2 decimal places, from the same
+  great-circle bearing formula used to build the geometry — no flat-earth
+  shortcut.
+- **Compass dial** (top right) — drag the ring to set the map's bearing directly
+  (works in 2D and while locked in 3D); the centre **N** button snaps to north.
 - `☀︎☾` toggles rays from the viewpoint toward the **sun and moon** for the current
   time (recomputed each minute). Solid when the body is above the horizon, faint
   when below; label shows compass bearing and altitude. Uses SunCalc.

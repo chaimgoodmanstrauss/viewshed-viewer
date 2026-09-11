@@ -217,7 +217,8 @@ function boot() {
     maxPitch: 85,
     attributionControl: { compact: true },
   });
-  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+  // compass is replaced by the larger dial below; keep only zoom +/-
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
   map.touchZoomRotate.enable();
   map.dragRotate.enable();
 
@@ -331,7 +332,7 @@ function boot() {
       layout: {
         visibility: state.labels ? 'visible' : 'none',
         'symbol-placement': 'line-center',
-        'text-field': ['concat', ['to-string', ['round', ['get', 'brng']]], '°'],
+        'text-field': ['get', 'label'],
         'text-size': 12,
         'text-offset': [0, -0.8],
       },
@@ -416,6 +417,8 @@ function boot() {
     anchoring = false;
     save();
   });
+  map.on('move', updateCompassFace);
+  updateCompassFace();
   // drag-rotate orbits the ray bearing around the fixed viewpoint
   map.on('rotateend', () => {
     if (!orbit || anchoring) return;
@@ -585,11 +588,11 @@ function select(id) {
       0.5,
     ]);
     $('btn-flip').hidden = false;
-    $('sel-info').textContent = `sector ${sel.idx + 1} · ${Math.round(wedgeWidth(sel.obj))}°`;
+    $('sel-info').textContent = `sector ${sel.idx + 1} · ${wedgeWidth(sel.obj).toFixed(2)}°`;
   } else {
     map.setPaintProperty('sector-fill', 'fill-opacity', 0.55);
     $('btn-flip').hidden = true;
-    $('sel-info').textContent = `ray ${sel.idx + 1} · ${Math.round(bearing(state.pivot, sel.obj.p))}°`;
+    $('sel-info').textContent = `ray ${sel.idx + 1} · ${bearing(state.pivot, sel.obj.p).toFixed(2)}°`;
   }
   $('selbar').hidden = false;
   drawGeom();
@@ -662,7 +665,7 @@ function updateSky() {
       properties: {
         body,
         up,
-        label: `${glyph} ${Math.round((brng % 360 + 360) % 360)}° · alt ${Math.round(altDeg)}°`,
+        label: `${glyph} ${(((brng % 360) + 360) % 360).toFixed(2)}° · alt ${altDeg.toFixed(2)}°`,
       },
       geometry: {
         type: 'LineString',
@@ -816,6 +819,71 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- compass dial ---------- */
+// Drag the ring to set bearing directly (absolute, not relative — pointer angle
+// from the dial centre becomes the bearing); tap the centre button for north.
+// Works both in plain 2D and while locked in 3D (routes through az3d there).
+const compassRing = $('compass-ring');
+const compassFace = $('compass-face');
+let compassDragging = false;
+function ringBearing(clientX, clientY) {
+  const r = compassRing.getBoundingClientRect();
+  const dx = clientX - (r.left + r.width / 2);
+  const dy = clientY - (r.top + r.height / 2);
+  return (((Math.atan2(dx, -dy) * 180) / Math.PI) + 360) % 360;
+}
+function setViewBearing(brng, animate) {
+  if (!map) return;
+  if (orbit) {
+    az3d = (brng - (facing === 1 ? 180 : 0) + 720) % 360;
+    anchor3d(animate);
+  } else if (animate) {
+    map.easeTo({ bearing: brng, duration: 300 });
+  } else {
+    map.jumpTo({ bearing: brng });
+  }
+}
+function updateCompassFace() {
+  if (map) compassFace.style.transform = `rotate(${-map.getBearing()}deg)`;
+}
+function compassPointer(e) {
+  return e.touches ? e.touches[0] : e;
+}
+compassRing.addEventListener('mousedown', (e) => {
+  if (e.target.closest('#btn-north')) return;
+  compassDragging = true;
+  setViewBearing(ringBearing(e.clientX, e.clientY), false);
+});
+compassRing.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.target.closest('#btn-north')) return;
+    compassDragging = true;
+    const p = compassPointer(e);
+    setViewBearing(ringBearing(p.clientX, p.clientY), false);
+  },
+  { passive: true }
+);
+window.addEventListener('mousemove', (e) => {
+  if (!compassDragging) return;
+  setViewBearing(ringBearing(e.clientX, e.clientY), false);
+});
+window.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!compassDragging) return;
+    const p = compassPointer(e);
+    setViewBearing(ringBearing(p.clientX, p.clientY), false);
+  },
+  { passive: true }
+);
+window.addEventListener('mouseup', () => (compassDragging = false));
+window.addEventListener('touchend', () => (compassDragging = false));
+$('btn-north').onclick = (e) => {
+  e.stopPropagation();
+  setViewBearing(0, true);
+};
+
 /* ---------- geometry ---------- */
 function emptyFC() {
   return { type: 'FeatureCollection', features: [] };
@@ -848,7 +916,7 @@ function edgeFeatures(s) {
     const brng = bearing(state.pivot, tip);
     return {
       type: 'Feature',
-      properties: { id: s.id, kind: 'edge', brng },
+      properties: { id: s.id, kind: 'edge', brng, label: `${brng.toFixed(2)}°` },
       geometry: {
         type: 'LineString',
         coordinates: [state.pivot.slice(), destination(state.pivot, brng, WEDGE_RADIUS_M)],
@@ -860,7 +928,13 @@ function rayFeature(r) {
   const brng = bearing(state.pivot, r.p);
   return {
     type: 'Feature',
-    properties: { id: r.id, kind: 'ray', brng, sel: r.id === selectedId },
+    properties: {
+      id: r.id,
+      kind: 'ray',
+      brng,
+      label: `${brng.toFixed(2)}°`,
+      sel: r.id === selectedId,
+    },
     geometry: {
       type: 'LineString',
       coordinates: [state.pivot.slice(), destination(state.pivot, brng, WEDGE_RADIUS_M)],
@@ -903,7 +977,7 @@ function showDragAngle(tip) {
   const mid = [(state.pivot[0] + tip[0]) / 2, (state.pivot[1] + tip[1]) / 2];
   map.getSource('drag-angle').setData({
     type: 'Feature',
-    properties: { label: `${Math.round(brng)}°` },
+    properties: { label: `${brng.toFixed(2)}°` },
     geometry: { type: 'Point', coordinates: mid },
   });
 }
