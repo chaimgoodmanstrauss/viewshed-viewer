@@ -373,6 +373,26 @@ function boot() {
       paint: { 'line-color': '#d97706', 'line-width': 2.5 },
     });
 
+    // live bearing readout shown while dragging a ray/edge tip
+    map.addSource('drag-angle', { type: 'geojson', data: emptyFC() });
+    map.addLayer({
+      id: 'drag-angle-label',
+      type: 'symbol',
+      source: 'drag-angle',
+      layout: {
+        'text-field': ['get', 'label'],
+        'text-size': 15,
+        'text-rotation-alignment': 'viewport', // always horizontal, never follows the line
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'text-color': '#0b3d91',
+        'text-halo-color': '#fff',
+        'text-halo-width': 2,
+      },
+    });
+
     $('btn-labels').classList.toggle('on', state.labels);
     $('btn-sky').classList.toggle('on', state.sky);
 
@@ -813,6 +833,20 @@ function makeEl(cls) {
   d.className = cls;
   return d;
 }
+function showDragAngle(tip) {
+  if (!map || !map.getSource('drag-angle')) return;
+  const brng = ((bearing(state.pivot, tip) % 360) + 360) % 360;
+  const mid = [(state.pivot[0] + tip[0]) / 2, (state.pivot[1] + tip[1]) / 2];
+  map.getSource('drag-angle').setData({
+    type: 'Feature',
+    properties: { label: `${Math.round(brng)}°` },
+    geometry: { type: 'Point', coordinates: mid },
+  });
+}
+function clearDragAngle() {
+  if (map && map.getSource('drag-angle')) map.getSource('drag-angle').setData(emptyFC());
+}
+
 function refreshMarkers() {
   if (!map) return;
 
@@ -838,8 +872,10 @@ function refreshMarkers() {
           const l = m.getLngLat();
           s[key] = [l.lng, l.lat];
           drawGeom();
+          showDragAngle(s[key]);
         });
         m.on('dragend', () => {
+          clearDragAngle();
           render();
           if (selectedId === s.id) select(s.id);
         });
@@ -867,8 +903,10 @@ function refreshMarkers() {
         const l = m.getLngLat();
         r.p = [l.lng, l.lat];
         drawGeom();
+        showDragAngle(r.p);
       });
       m.on('dragend', () => {
+        clearDragAngle();
         render();
         if (selectedId === r.id) select(r.id);
       });

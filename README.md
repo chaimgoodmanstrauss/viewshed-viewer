@@ -20,7 +20,8 @@ also works, but then state only lives in `localStorage`.
 - **＋ sector** — then tap the two edges. Each edge is a ray from the viewpoint
   through the tapped point; the shaded wedge between them is "blocked".
 - **＋ ray** — tap one point for a single ray from the viewpoint, no shading.
-- **Adjust** — drag any ring handle. Tap a wedge or ray line to select it; then
+- **Adjust** — drag any ring handle; while dragging, its bearing is shown at the
+  midpoint of the ray, always upright. Tap a wedge or ray line to select it; then
   `flip arc` (sectors only) or `delete` / the **Delete** / Backspace key.
 - **↶ / ⌘Z** — undo (covers place, add, move, flip, delete, label toggle).
 - **3D** — toggles a flythrough locked to the fixed viewpoint. The camera looks at
