@@ -460,11 +460,7 @@ function boot() {
   });
   map.on('click', 'buildings-3d', (e) => {
     e.originalEvent._hit = true;
-    map.getSource('pick').setData({
-      type: 'Feature',
-      properties: {},
-      geometry: e.features[0].geometry,
-    });
+    setPick(e.features[0].geometry, e.lngLat);
     const p = e.features[0].properties;
     const h = p.render_height ?? p.height;
     const lv = p.levels ?? p['building:levels'];
@@ -547,9 +543,26 @@ function onMapClick(e) {
   setTimeout(() => {
     if (!e.originalEvent._hit) {
       deselect();
-      if (map.getSource('pick')) map.getSource('pick').setData(emptyFC());
+      clearPick();
     }
   }, 0);
+}
+
+// picked-building highlight: footprint fill/outline (visible in 2D) + a marker
+// pinned at the click point (visible in both 2D and 3D). Single selection.
+let pickMarker = null;
+function setPick(geometry, lngLat) {
+  if (!map || !map.getSource('pick')) return;
+  map.getSource('pick').setData({ type: 'Feature', properties: {}, geometry });
+  if (pickMarker) pickMarker.remove();
+  pickMarker = new maplibregl.Marker({ color: '#d97706' }).setLngLat(lngLat).addTo(map);
+}
+function clearPick() {
+  if (map && map.getSource('pick')) map.getSource('pick').setData(emptyFC());
+  if (pickMarker) {
+    pickMarker.remove();
+    pickMarker = null;
+  }
 }
 
 /* ---------- selection ---------- */

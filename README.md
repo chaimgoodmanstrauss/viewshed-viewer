@@ -38,8 +38,9 @@ also works, but then state only lives in `localStorage`.
   camera 180° between looking back at the viewpoint and looking outward with it
   at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are disabled
   while locked. Buildings extrude — tap one for its name, height/levels, and
-  reverse-geocoded address (MapTiler Geocoding); the tapped building stays
-  highlighted after you switch back to 2D, until you click empty ground.
+  reverse-geocoded address (MapTiler Geocoding). Tapping one selects it — footprint
+  outlined and a pin dropped on it — one at a time; the highlight survives the
+  2D/3D toggle and clears on the next tap of empty ground or another building.
 - `123°` toggles bearing labels.
 - `☀︎☾` toggles rays from the viewpoint toward the **sun and moon** for the current
   time (recomputed each minute). Solid when the body is above the horizon, faint
