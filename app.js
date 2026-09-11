@@ -14,7 +14,7 @@
 const $ = (id) => document.getElementById(id);
 const TRANSPARENT_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';
-const WEDGE_RADIUS_M = 12 * 1609.344; // 12 miles
+const WEDGE_RADIUS_M = 16 * 1609.344; // 16 miles
 const GRID = 96;
 const ELEV_OPACITY = 0.4;
 const STORE_KEY = 'viewshed_state_v1';
