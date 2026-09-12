@@ -1054,12 +1054,19 @@ function refreshMarkers() {
     rayMarkers.forEach((t) => t.marker.setLngLat(state.rays.find((x) => x.id === t.id).p));
   }
 
+  // handles only show for the selected sector/ray, to cut clutter
   tipMarkers.forEach((t) =>
-    t.markers.forEach((m) => m.getElement().classList.toggle('sel', t.id === selectedId))
+    t.markers.forEach((m) => {
+      const el = m.getElement();
+      el.classList.toggle('sel', t.id === selectedId);
+      el.style.visibility = t.id === selectedId ? 'visible' : 'hidden';
+    })
   );
-  rayMarkers.forEach((t) =>
-    t.marker.getElement().classList.toggle('sel', t.id === selectedId)
-  );
+  rayMarkers.forEach((t) => {
+    const el = t.marker.getElement();
+    el.classList.toggle('sel', t.id === selectedId);
+    el.style.visibility = t.id === selectedId ? 'visible' : 'hidden';
+  });
 }
 
 /* ---------- elevation overlay ---------- */
