@@ -810,7 +810,7 @@ window.addEventListener('keydown', (e) => {
     anchor3d(true);
   } else if (orbit && (e.key === '[' || e.key === ']')) {
     e.preventDefault();
-    pitch3d = clamp(pitch3d + (e.key === '[' ? -4 : 4), 0, 85);
+    pitch3d = clamp(pitch3d + (e.key === '[' ? -0.8 : 0.8), 0, 85);
     anchor3d(true);
   } else if (orbit && (e.key === '-' || e.key === '_' || e.key === '=' || e.key === '+')) {
     e.preventDefault();
