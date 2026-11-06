@@ -1,0 +1,9 @@
+{
+  "name": "Viewshed Sectors",
+  "cat": "Maps & Data",
+  "icon": "sector",
+  "desc": "Map out what you can't see from a fixed spot.",
+  "path": "topomap-rays/",
+  "live": false,
+  "img": "icons/sector.jpg"
+}
