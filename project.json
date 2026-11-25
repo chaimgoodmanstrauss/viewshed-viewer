@@ -2,7 +2,7 @@
   "name": "Viewshed Viewer",
   "cat": "Maps & Data",
   "icon": "sector",
-  "desc": "Map out what you can't see from a fixed spot.",
+  "desc": "What blocks your view?",
   "path": "viewshed-viewer/",
   "live": true,
   "img": "icons/sector.jpg"

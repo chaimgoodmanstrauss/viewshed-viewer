@@ -1436,8 +1436,8 @@ $('lp-save').onclick = async () => {
 };
 $('lp-close').onclick = closeLocPanel;
 
-/* ---------- hover help: a short panel after 4 s on a [data-tip] control ---------- */
-const TIP_DELAY = 4000;
+/* ---------- hover help: a short panel after 1.6 s on a [data-tip] control ---------- */
+const TIP_DELAY = 1600;
 const tipEl = document.createElement('div');
 tipEl.id = 'tip';
 tipEl.hidden = true;
@@ -1455,8 +1455,15 @@ function showTip(t) {
   const r = t.getBoundingClientRect();
   const w = tipEl.offsetWidth,
     h = tipEl.offsetHeight;
-  const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
-  const top = r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - h - 8);
+  let left, top;
+  if (t.closest('#toolbar')) {
+    // vertical toolbar on the left: open to the right so it doesn't cover the next button
+    left = Math.min(r.right + 8, innerWidth - w - 8);
+    top = Math.min(Math.max(8, r.top + r.height / 2 - h / 2), innerHeight - h - 8);
+  } else {
+    left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    top = r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - h - 8);
+  }
   tipEl.style.left = `${left}px`;
   tipEl.style.top = `${top}px`;
 }

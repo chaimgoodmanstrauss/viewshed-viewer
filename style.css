@@ -12,9 +12,10 @@ body {
   top: max(10px, env(safe-area-inset-top));
   left: 10px;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
-  flex-wrap: wrap;
-  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
   z-index: 5;
 }
 #toolbar button {
@@ -194,10 +195,9 @@ body {
   pointer-events: none;
   z-index: 4;
 }
-/* narrow screens: the toolbar and compass fill the top row, so drop it below */
+/* narrow screens: smaller title so it fits between the toolbar and the compass */
 @media (max-width: 760px) {
-  #app-title { top: max(116px, calc(env(safe-area-inset-top) + 106px)); font-size: 22px; }
-  #hint { top: max(160px, calc(env(safe-area-inset-top) + 150px)); }
+  #app-title { font-size: 20px; }
 }
 
 /* location panel (tap the viewpoint) */
