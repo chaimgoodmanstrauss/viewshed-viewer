@@ -1,4 +1,4 @@
-# Viewshed Sectors
+# Viewshed Viewer
 
 A single-page map for blocking out what you *can't* see from one fixed spot, plus a
 topo colour wash scaled to the heights actually in frame.
@@ -9,14 +9,22 @@ topo colour wash scaled to the heights actually in frame.
 python3 server.py 8000      # then http://localhost:8000/
 ```
 
-`server.py` serves the static files **and** accepts `POST /state`, writing the app
-state to `state.json` beside it on every change. Plain `python3 -m http.server`
-also works, but then state only lives in `localStorage`.
+`server.py` serves the static files **and** accepts `POST /state` and `POST /default`,
+writing `state.json` and `default-location.json` beside it. Plain
+`python3 -m http.server` also works, but then state only lives in `localStorage`.
+
+Live: https://chaimgoodmanstrauss.com/viewshed-viewer/ (state and the saved default
+live in that browser's `localStorage` only).
 
 ## Use
 
-- **Viewpoint** — fixed. It loads from `state.json` (committed) on start. To move
-  it, open once with `?at=<lat>,<lng>` and it's saved; there is no in-app control.
+- **Viewpoint** — the centre dot. **Tap it** for the location panel: search an
+  address/place (MapTiler geocoding, biased toward the current spot) or type
+  `lat, lng`; **◎ Current location** (browser geolocation); **✛ Pick on map**;
+  **Go to default**; **★ Save as default**. Moving it offers to clear the sectors/rays
+  drawn from the old spot (undoable either way). `?at=<lat>,<lng>` still works.
+  On load the viewpoint comes from the saved state, else the saved default, else a
+  neutral fallback (with the panel opened so you can choose).
 - **＋ sector** — then tap the two edges. Each edge is a ray from the viewpoint
   through the tapped point; the shaded wedge between them is "blocked".
 - **＋ ray** — tap one point for a single ray from the viewpoint, no shading.
@@ -56,10 +64,15 @@ Topo overlay: hypsometric ramp over the terrain, min/max stretched to the elevat
 range within the current view (legend shows it), fixed at 0.4 opacity, below
 roads/labels.
 
-State (`state.json`, committed; `localStorage` as fallback): viewpoint, sectors,
+State (`state.json`, gitignored; `localStorage` as fallback): viewpoint, sectors,
 rays, label + sky toggles, and the camera view (2D centre/zoom/bearing/pitch, or
 the full 3D orbit state) — restored on load. `server.py` rewrites `state.json` on
 every edit and on camera moves.
+
+Default location: `localStorage` (`viewshed_default_v1`), and locally also
+`default-location.json` (`{"pivot":[lng,lat],"label":…}`, gitignored, never deployed),
+so a personal home spot never ships in the code. The deployed copy is just
+`index.html`, `app.js`, `style.css`.
 
 ## Data
 
@@ -76,4 +89,5 @@ every edit and on camera moves.
 | `index.html` | markup + CDN deps |
 | `style.css` | all styling |
 | `app.js` | map, geometry, sectors/rays, undo, elevation overlay, 3D orbit |
-| `server.py` | static server + `POST /state` → `state.json` |
+| `server.py` | static server + `POST /state` → `state.json`, `POST /default` → `default-location.json` |
+| `state.json`, `default-location.json` | personal, gitignored, not deployed |

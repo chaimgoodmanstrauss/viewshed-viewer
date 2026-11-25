@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Static file server for Viewshed Sectors, plus a POST /state sink that
-writes the app's state to state.json in this folder. Run: python3 server.py [PORT]"""
+"""Static file server for Viewshed Viewer, plus POST /state and POST /default
+sinks that write state.json and default-location.json in this folder (both
+gitignored, never deployed). Run: python3 server.py [PORT]"""
 import http.server
 import socketserver
 import json
@@ -9,6 +10,8 @@ import sys
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(DIR, 'state.json')
+DEFAULT_FILE = os.path.join(DIR, 'default-location.json')
+SINKS = {'/state': STATE_FILE, '/default': DEFAULT_FILE}
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 
 
@@ -17,12 +20,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=DIR, **kwargs)
 
     def do_POST(self):
-        if self.path.rstrip('/') == '/state':
+        target = SINKS.get(self.path.rstrip('/'))
+        if target:
             length = int(self.headers.get('Content-Length', 0))
             body = self.rfile.read(length)
             try:
                 json.loads(body)  # validate before touching disk
-                with open(STATE_FILE, 'wb') as f:
+                with open(target, 'wb') as f:
                     f.write(body)
                 self.send_response(204)
             except Exception:

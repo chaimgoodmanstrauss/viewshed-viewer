@@ -1,2 +1,6 @@
 .DS_Store
 *.log
+# personal: the saved viewpoint/sectors and the saved default location.
+# Never committed, never deployed.
+state.json
+default-location.json

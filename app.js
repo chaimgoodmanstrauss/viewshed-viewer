@@ -1,14 +1,17 @@
 'use strict';
 
 /* ------------------------------------------------------------------ *
- * Viewshed Sectors
- *   - one fixed viewpoint (click to place, drag to move)
+ * Viewshed Viewer
+ *   - one viewpoint; tap it to change location (address / current location /
+ *     pick on map / lat,lng) and to save a default
  *   - sectors: two rays each; the shaded wedge between them is "blocked"
  *   - rays: a single ray from the viewpoint through one marked point
  *   - every ray/sector is defined by draggable point(s); all pivot on the viewpoint
  *   - auto-scaled hypsometric elevation ramp over the visible frame
  *   - tilt to 3D + tap a building for its height
  *   - state persists to state.json (via server.py) and to localStorage
+ *   - the saved default viewpoint lives in localStorage and, locally, in
+ *     default-location.json (gitignored, never deployed)
  * ------------------------------------------------------------------ */
 
 const $ = (id) => document.getElementById(id);
@@ -73,9 +76,13 @@ async function reverseGeocode(lng, lat) {
 }
 
 /* ---------- state + persistence ---------- */
-// The viewpoint is fixed. It comes from state.json if present, otherwise this.
-const DEFAULT_PIVOT = [-73.988, 40.7422];
-let state = { pivot: DEFAULT_PIVOT.slice(), sectors: [], rays: [], labels: false, sky: false };
+// The viewpoint comes from the saved state; failing that, the saved default
+// (localStorage, then default-location.json); failing that, this neutral spot.
+const FALLBACK_PIVOT = [2.2945, 48.8584]; // Eiffel Tower
+const DEFAULT_KEY = 'viewshed_default_v1';
+const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+let state = { pivot: null, pivotLabel: null, sectors: [], rays: [], labels: false, sky: false };
+let needsLocation = false; // first visit with nothing saved: open the location panel
 
 let viewReady = false;
 function captureView() {
@@ -96,6 +103,7 @@ function captureView() {
 
 const persistable = () => ({
   pivot: state.pivot,
+  pivotLabel: state.pivotLabel,
   sectors: state.sectors,
   rays: state.rays,
   labels: state.labels,
@@ -110,6 +118,7 @@ function save() {
     localStorage.setItem(STORE_KEY, body);
   } catch (e) {}
   clearTimeout(saveTimer);
+  if (!IS_LOCAL) return; // POST /state only exists on server.py
   saveTimer = setTimeout(() => {
     fetch('state', {
       method: 'POST',
@@ -117,6 +126,38 @@ function save() {
       body,
     }).catch(() => {});
   }, 300);
+}
+
+const validLL = (p) =>
+  Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[1]) <= 90;
+
+// saved default viewpoint: {pivot:[lng,lat], label}
+async function loadDefault() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DEFAULT_KEY) || 'null');
+    if (d && validLL(d.pivot)) return d;
+  } catch (e) {}
+  try {
+    const r = await fetch('default-location.json', { cache: 'no-store' });
+    if (r.ok) {
+      const d = await r.json();
+      if (d && validLL(d.pivot)) return d;
+    }
+  } catch (e) {}
+  return null;
+}
+async function saveDefault() {
+  const d = { pivot: state.pivot.slice(), label: state.pivotLabel || null };
+  const body = JSON.stringify(d);
+  try {
+    localStorage.setItem(DEFAULT_KEY, body);
+  } catch (e) {}
+  if (IS_LOCAL)
+    await fetch('default', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }).catch(() => {});
 }
 
 async function loadState() {
@@ -129,15 +170,28 @@ async function loadState() {
       if (raw) Object.assign(state, JSON.parse(raw));
     }
   } catch (e) {}
-  if (!Array.isArray(state.pivot) || state.pivot.length !== 2)
-    state.pivot = DEFAULT_PIVOT.slice();
+  if (!validLL(state.pivot)) {
+    const d = await loadDefault();
+    if (d) {
+      state.pivot = d.pivot;
+      state.pivotLabel = d.label || null;
+    } else {
+      state.pivot = FALLBACK_PIVOT.slice();
+      state.pivotLabel = null;
+      needsLocation = true;
+    }
+  }
   state.sectors = state.sectors || [];
   state.rays = state.rays || [];
   // one-time seed of the fixed viewpoint: ?at=<lat>,<lng>
   const at = new URLSearchParams(location.search).get('at');
   if (at) {
     const [lat, lng] = at.split(',').map(Number);
-    if (isFinite(lat) && isFinite(lng)) state.pivot = [lng, lat];
+    if (isFinite(lat) && isFinite(lng)) {
+      state.pivot = [lng, lat];
+      state.pivotLabel = null;
+      needsLocation = false;
+    }
   }
 }
 
@@ -154,6 +208,7 @@ function undo() {
   const prev = JSON.parse(history.pop());
   restoring = true;
   state.pivot = prev.pivot;
+  state.pivotLabel = prev.pivotLabel || null;
   state.sectors = prev.sectors || [];
   state.rays = prev.rays || [];
   state.labels = !!prev.labels;
@@ -163,6 +218,8 @@ function undo() {
   if (map.getLayer('ray-label'))
     map.setLayoutProperty('ray-label', 'visibility', state.labels ? 'visible' : 'none');
   render();
+  updateSky();
+  updateLocPanel();
 }
 
 /* ---------- hint bubble ---------- */
@@ -523,6 +580,22 @@ function clearTool() {
 function onMapClick(e) {
   const ll = [e.lngLat.lng, e.lngLat.lat];
 
+  if (mode === 'pick-pivot') {
+    clearTool();
+    setPivot(ll, null);
+    openLocPanel();
+    reverseGeocode(ll[0], ll[1])
+      .then((name) => {
+        if (name && state.pivot[0] === ll[0] && state.pivot[1] === ll[1]) {
+          state.pivotLabel = name;
+          updateLocPanel();
+          save();
+        }
+      })
+      .catch(() => {});
+    return;
+  }
+
   if (mode === 'ray') {
     snapshot();
     state.rays.push({ id: uid(), p: ll });
@@ -791,6 +864,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') {
     clearTool();
     deselect();
+    closeLocPanel();
   } else if (orbit && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
     // step grows with how far out the camera is: (D miles / 1.5) * base
@@ -989,10 +1063,17 @@ function refreshMarkers() {
   if (!map) return;
 
   if (state.pivot && !pivotMarker) {
-    // fixed viewpoint — display only, not draggable
-    pivotMarker = new maplibregl.Marker({ element: makeEl('pivot-handle') })
-      .setLngLat(state.pivot)
-      .addTo(map);
+    // viewpoint — not draggable; tap it for the location panel
+    const el = makeEl('pivot-handle');
+    el.title = 'Viewpoint: tap to change location';
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      ev._hit = true;
+      toggleLocPanel();
+    });
+    pivotMarker = new maplibregl.Marker({ element: el }).setLngLat(state.pivot).addTo(map);
+  } else if (pivotMarker) {
+    pivotMarker.setLngLat(state.pivot);
   }
 
   // sector tip handles
@@ -1146,5 +1227,152 @@ function updateOverlay() {
   $('lg-range').textContent = niceRound(mx - mn);
 }
 
+/* ---------- location panel (tap the viewpoint) ---------- */
+const fmtLL = (p) => `${p[1].toFixed(5)}, ${p[0].toFixed(5)}`;
+function lpMsg(t) {
+  $('lp-msg').textContent = t || '';
+}
+function updateLocPanel() {
+  if (!state.pivot) return;
+  $('lp-label').textContent = state.pivotLabel || 'Unnamed spot';
+  $('lp-coords').textContent = fmtLL(state.pivot);
+}
+function openLocPanel() {
+  updateLocPanel();
+  $('locpanel').hidden = false;
+}
+function closeLocPanel() {
+  $('locpanel').hidden = true;
+  $('lp-results').innerHTML = '';
+  lpMsg('');
+}
+function toggleLocPanel() {
+  if ($('locpanel').hidden) openLocPanel();
+  else closeLocPanel();
+}
+
+// move the viewpoint; sectors/rays are absolute points, so offer to clear them
+function setPivot(ll, label) {
+  const drawn = state.sectors.length + state.rays.length;
+  let clear = false;
+  if (drawn && distance(state.pivot, ll) > 30)
+    clear = confirm(
+      `Clear the ${drawn} sector${drawn === 1 ? '' : 's'}/rays drawn from the old viewpoint?\n(Cancel keeps them. Undo works either way.)`
+    );
+  snapshot();
+  state.pivot = ll;
+  state.pivotLabel = label || null;
+  if (clear) {
+    deselect();
+    state.sectors = [];
+    state.rays = [];
+  }
+  clearPick();
+  if (orbit) anchor3d(true);
+  else map.flyTo({ center: ll, zoom: Math.max(map.getZoom(), 15), duration: 900 });
+  render();
+  updateSky();
+  updateLocPanel();
+}
+
+async function geocodeSearch(q) {
+  const near = state.pivot ? `&proximity=${state.pivot[0]},${state.pivot[1]}` : '';
+  const r = await fetch(
+    `https://api.maptiler.com/geocoding/${encodeURIComponent(q)}.json?key=${KEY}&limit=6${near}`
+  );
+  if (!r.ok) throw new Error(`geocoding ${r.status}`);
+  return ((await r.json()).features || []).map((f) => ({
+    pivot: f.center,
+    label: f.place_name || f.text,
+  }));
+}
+
+$('lp-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('lp-q').value.trim();
+  const ul = $('lp-results');
+  ul.innerHTML = '';
+  if (!q) return;
+  // "lat, lng" goes straight there
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) {
+    const lat = +m[1],
+      lng = +m[2];
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      lpMsg('');
+      setPivot([lng, lat], null);
+      reverseGeocode(lng, lat)
+        .then((name) => {
+          if (name) {
+            state.pivotLabel = name;
+            updateLocPanel();
+            save();
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+  }
+  lpMsg('Searching…');
+  try {
+    const hits = await geocodeSearch(q);
+    lpMsg(hits.length ? '' : 'No matches.');
+    for (const h of hits) {
+      const li = document.createElement('li');
+      li.textContent = h.label;
+      li.onclick = () => {
+        ul.innerHTML = '';
+        $('lp-q').value = '';
+        setPivot(h.pivot, h.label);
+      };
+      ul.appendChild(li);
+    }
+  } catch (err) {
+    lpMsg('Search failed.');
+  }
+};
+$('lp-here').onclick = () => {
+  if (!navigator.geolocation) return lpMsg('Location not available in this browser.');
+  lpMsg('Locating…');
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const ll = [pos.coords.longitude, pos.coords.latitude];
+      lpMsg(`Located (±${Math.round(pos.coords.accuracy)} m)`);
+      setPivot(ll, null);
+      const name = await reverseGeocode(ll[0], ll[1]).catch(() => null);
+      if (name) {
+        state.pivotLabel = name;
+        updateLocPanel();
+        save();
+      }
+    },
+    (err) => lpMsg(err.code === 1 ? 'Location permission denied.' : 'Could not get location.'),
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
+};
+$('lp-pick').onclick = () => {
+  closeLocPanel();
+  mode = 'pick-pivot';
+  setActiveTool(null);
+  setHint('Tap the map to place the viewpoint');
+};
+$('lp-default').onclick = async () => {
+  const d = await loadDefault();
+  if (!d) return lpMsg('No default saved yet.');
+  lpMsg('');
+  setPivot(d.pivot, d.label);
+};
+$('lp-save').onclick = async () => {
+  await saveDefault();
+  lpMsg('Saved as default.');
+};
+$('lp-close').onclick = closeLocPanel;
+
 /* ---------- go ---------- */
-loadState().then(boot);
+loadState().then(() => {
+  boot();
+  if (needsLocation) {
+    openLocPanel();
+    lpMsg('Choose a viewpoint to start.');
+  }
+});

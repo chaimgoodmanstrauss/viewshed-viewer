@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Viewshed Sectors</title>
+<title>Viewshed Viewer</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -19,7 +19,32 @@
   <button id="btn-sky"    title="Rays toward the sun &amp; moon (now)">☀︎☾</button>
 </div>
 
+<div id="app-title">Viewshed Viewer</div>
+
 <div id="hint" hidden></div>
+
+<div id="locpanel" hidden>
+  <div class="lp-head">
+    <b>Viewpoint</b>
+    <button id="lp-close" title="Close (Esc)" aria-label="Close">×</button>
+  </div>
+  <div id="lp-label">–</div>
+  <div id="lp-coords">–</div>
+  <form id="lp-form">
+    <input id="lp-q" type="search" placeholder="Address, place, or lat, lng" autocomplete="off">
+    <button type="submit">Go</button>
+  </form>
+  <ul id="lp-results"></ul>
+  <div class="lp-row">
+    <button id="lp-here">◎ Current location</button>
+    <button id="lp-pick">✛ Pick on map</button>
+  </div>
+  <div class="lp-row">
+    <button id="lp-default">Go to default</button>
+    <button id="lp-save">★ Save as default</button>
+  </div>
+  <div id="lp-msg"></div>
+</div>
 
 <div id="compass" title="Drag the ring to rotate the view">
   <div id="compass-ring">
