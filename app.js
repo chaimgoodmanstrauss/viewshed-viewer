@@ -183,15 +183,25 @@ async function loadState() {
   }
   state.sectors = state.sectors || [];
   state.rays = state.rays || [];
-  // one-time seed of the fixed viewpoint: ?at=<lat>,<lng>
-  const at = new URLSearchParams(location.search).get('at');
+  // one-time seed of the viewpoint: ?at=<lat>,<lng>  (add &default to also save it
+  // as this browser's default). The params are stripped from the address bar after.
+  const qs = new URLSearchParams(location.search);
+  const at = qs.get('at');
   if (at) {
     const [lat, lng] = at.split(',').map(Number);
-    if (isFinite(lat) && isFinite(lng)) {
+    if (isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90) {
       state.pivot = [lng, lat];
       state.pivotLabel = null;
       needsLocation = false;
+      if (qs.has('default')) {
+        try {
+          localStorage.setItem(DEFAULT_KEY, JSON.stringify({ pivot: state.pivot.slice(), label: null }));
+        } catch (e) {}
+      }
     }
+    try {
+      window.history.replaceState(null, '', location.pathname);
+    } catch (e) {}
   }
 }
 
@@ -291,6 +301,15 @@ function boot() {
       tileSize: 256,
     });
     map.setTerrain({ source: 'terrain-dem', exaggeration: 1 });
+    // pale bluish-gray sky (seen when tilted in 3D)
+    map.setSky({
+      'sky-color': '#c3ccd6',
+      'horizon-color': '#dfe4ea',
+      'fog-color': '#dfe4ea',
+      'sky-horizon-blend': 0.6,
+      'horizon-fog-blend': 0.6,
+      'fog-ground-blend': 0.9,
+    });
 
     const layers = map.getStyle().layers;
     firstSymbolId = (layers.find((l) => l.type === 'symbol') || {}).id;

@@ -22,7 +22,8 @@ live in that browser's `localStorage` only).
   address/place (MapTiler geocoding, biased toward the current spot) or type
   `lat, lng`; **◎ Current location** (browser geolocation); **✛ Pick on map**;
   **Go to default**; **★ Save as default**. Moving it offers to clear the sectors/rays
-  drawn from the old spot (undoable either way). `?at=<lat>,<lng>` still works.
+  drawn from the old spot (undoable either way). `?at=<lat>,<lng>` still works;
+  `?at=<lat>,<lng>&default` also saves it as that browser's default.
   On load the viewpoint comes from the saved state, else the saved default, else a
   neutral fallback (with the panel opened so you can choose).
 - **＋ sector** — then tap the two edges. Each edge is a ray from the viewpoint

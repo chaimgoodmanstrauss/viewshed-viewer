@@ -182,24 +182,21 @@ body {
 /* title, centred at the top of the map */
 #app-title {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
+  top: max(8px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  padding: 9px 18px;
-  border-radius: 999px;
-  background: rgba(255,255,255,0.92);
-  color: #1a1a1a;
-  font-size: 18px;
-  font-weight: 700;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 800;
   letter-spacing: 0.01em;
   white-space: nowrap;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  text-shadow: 0 2px 4px rgba(0,0,0,0.55), 0 0 14px rgba(0,0,0,0.45);
   pointer-events: none;
   z-index: 4;
 }
 /* narrow screens: the toolbar and compass fill the top row, so drop it below */
 @media (max-width: 760px) {
-  #app-title { top: max(116px, calc(env(safe-area-inset-top) + 106px)); font-size: 15px; padding: 6px 14px; }
+  #app-title { top: max(116px, calc(env(safe-area-inset-top) + 106px)); font-size: 22px; }
   #hint { top: max(160px, calc(env(safe-area-inset-top) + 150px)); }
 }
 
