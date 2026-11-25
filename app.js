@@ -76,13 +76,19 @@ async function reverseGeocode(lng, lat) {
 }
 
 /* ---------- state + persistence ---------- */
-// The viewpoint comes from the saved state; failing that, the saved default
-// (localStorage, then default-location.json); failing that, this neutral spot.
-const FALLBACK_PIVOT = [2.2945, 48.8584]; // Eiffel Tower
+// Startup, in order: the saved default (localStorage, then the local-only
+// default-location.json) — loaded every time if there is one; else the last
+// session's state (state.json / localStorage); else the built-in demo below.
+// ?fresh = test mode: start from the demo as a first-time visitor and save
+// nothing anywhere (no localStorage, no state.json, no default).
+// demo for first-time visitors: sector edges sit on real building corners
+// (MapTiler building footprints, 40 m+ tall, within 200 m); rays to the
+// Empire State Building and One World Trade Center.
+const DEMO_STATE = {"pivot": [-73.988, 40.7422], "label": "Madison Square Park, Manhattan", "sectors": [{"id": "demo0", "a": [-73.986091, 40.7408476], "b": [-73.9877701, 40.7409391], "flipped": false}, {"id": "demo1", "a": [-73.9896557, 40.7417296], "b": [-73.990227, 40.7425872], "flipped": false}, {"id": "demo2", "a": [-73.9860561, 40.7431765], "b": [-73.9851469, 40.7423108], "flipped": false}, {"id": "demo3", "a": [-73.9867052, 40.7418434], "b": [-73.9869654, 40.7414715], "flipped": false}, {"id": "demo4", "a": [-73.9879847, 40.7434529], "b": [-73.9871505, 40.7437089], "flipped": false}, {"id": "demo5", "a": [-73.9888215, 40.7441113], "b": [-73.9879578, 40.7440625], "flipped": false}, {"id": "demo6", "a": [-73.9894143, 40.7424551], "b": [-73.9893016, 40.7428473], "flipped": false}, {"id": "demo7", "a": [-73.9885211, 40.7409127], "b": [-73.9890039, 40.7411179], "flipped": false}], "rays": [{"id": "demoesb", "p": [-73.985664, 40.748441]}, {"id": "demowtc", "p": [-74.013382, 40.712742]}], "labels": true, "sky": false, "view": {"orbit": true, "az3d": 210, "travel": 90, "facing": 1, "pitch3d": 62, "zoom3d": 16.3, "center": [-73.988, 40.7422], "zoom": 16.3, "bearing": 30, "pitch": 62}};
+const FRESH = new URLSearchParams(location.search).has('fresh');
 const DEFAULT_KEY = 'viewshed_default_v1';
 const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 let state = { pivot: null, pivotLabel: null, sectors: [], rays: [], labels: false, sky: false };
-let needsLocation = false; // first visit with nothing saved: open the location panel
 
 let viewReady = false;
 function captureView() {
@@ -113,6 +119,7 @@ const persistable = () => ({
 
 let saveTimer = null;
 function save() {
+  if (FRESH) return; // test mode: never persist
   const body = JSON.stringify(persistable());
   try {
     localStorage.setItem(STORE_KEY, body);
@@ -133,6 +140,7 @@ const validLL = (p) =>
 
 // saved default viewpoint: {pivot:[lng,lat], label}
 async function loadDefault() {
+  if (FRESH) return null;
   try {
     const d = JSON.parse(localStorage.getItem(DEFAULT_KEY) || 'null');
     if (d && validLL(d.pivot)) return d;
@@ -146,8 +154,10 @@ async function loadDefault() {
   } catch (e) {}
   return null;
 }
+// the default is the whole setup: viewpoint, sectors, rays, toggles, camera
 async function saveDefault() {
-  const d = { pivot: state.pivot.slice(), label: state.pivotLabel || null };
+  if (FRESH) return false;
+  const d = { ...persistable(), label: state.pivotLabel || null };
   const body = JSON.stringify(d);
   try {
     localStorage.setItem(DEFAULT_KEY, body);
@@ -158,29 +168,34 @@ async function saveDefault() {
       headers: { 'Content-Type': 'application/json' },
       body,
     }).catch(() => {});
+  return true;
+}
+function applySetup(d) {
+  state.pivot = d.pivot.slice();
+  state.pivotLabel = d.label || d.pivotLabel || null;
+  state.sectors = JSON.parse(JSON.stringify(d.sectors || []));
+  state.rays = JSON.parse(JSON.stringify(d.rays || []));
+  state.labels = !!d.labels;
+  state.sky = !!d.sky;
+  state.view = d.view || null;
 }
 
 async function loadState() {
-  try {
-    const r = await fetch('state.json', { cache: 'no-store' });
-    if (r.ok) {
-      Object.assign(state, await r.json());
-    } else {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) Object.assign(state, JSON.parse(raw));
-    }
-  } catch (e) {}
-  if (!validLL(state.pivot)) {
-    const d = await loadDefault();
-    if (d) {
-      state.pivot = d.pivot;
-      state.pivotLabel = d.label || null;
-    } else {
-      state.pivot = FALLBACK_PIVOT.slice();
-      state.pivotLabel = null;
-      needsLocation = true;
-    }
+  const d = await loadDefault();
+  if (d) {
+    applySetup(d);
+  } else if (!FRESH) {
+    try {
+      const r = await fetch('state.json', { cache: 'no-store' });
+      if (r.ok) {
+        Object.assign(state, await r.json());
+      } else {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (raw) Object.assign(state, JSON.parse(raw));
+      }
+    } catch (e) {}
   }
+  if (!validLL(state.pivot)) applySetup(DEMO_STATE);
   state.sectors = state.sectors || [];
   state.rays = state.rays || [];
   // one-time seed of the viewpoint: ?at=<lat>,<lng>  (add &default to also save it
@@ -192,15 +207,14 @@ async function loadState() {
     if (isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90) {
       state.pivot = [lng, lat];
       state.pivotLabel = null;
-      needsLocation = false;
-      if (qs.has('default')) {
+      if (qs.has('default') && !FRESH) {
         try {
           localStorage.setItem(DEFAULT_KEY, JSON.stringify({ pivot: state.pivot.slice(), label: null }));
         } catch (e) {}
       }
     }
     try {
-      window.history.replaceState(null, '', location.pathname);
+      window.history.replaceState(null, '', location.pathname + (FRESH ? '?fresh' : ''));
     } catch (e) {}
   }
 }
@@ -267,6 +281,7 @@ function ramp(t) {
 
 /* ---------- map / boot ---------- */
 let map;
+let BLD_LAYER = 'buildings-3d'; // clickable building layer (see boot)
 const ocv = document.createElement('canvas');
 ocv.width = GRID;
 ocv.height = GRID;
@@ -334,12 +349,22 @@ function boot() {
     );
     overlayAdded = true;
 
-    if (map.getSource('openmaptiles')) {
+    // the building source is named differently across MapTiler styles
+    // (streets-v2 calls it maptiler_planet); fall back to any vector source
+    const styleSrcs = map.getStyle().sources;
+    const bsrc =
+      ['openmaptiles', 'maptiler_planet'].find((id) => styleSrcs[id]) ||
+      Object.keys(styleSrcs).find((id) => styleSrcs[id].type === 'vector');
+    // tap-a-building uses the style's own 3D building layer if it has one
+    // (keeps its look, and sectors stay visible); else we add our own, 3D only
+    const styleBld = layers.find((l) => l.type === 'fill-extrusion');
+    if (styleBld) BLD_LAYER = styleBld.id;
+    else if (bsrc) {
       map.addLayer(
         {
           id: 'buildings-3d',
           type: 'fill-extrusion',
-          source: 'openmaptiles',
+          source: bsrc,
           'source-layer': 'building',
           minzoom: 14,
           layout: { visibility: 'none' },
@@ -537,7 +562,12 @@ function boot() {
     e.originalEvent._hit = true;
     select(e.features[0].properties.id);
   });
-  map.on('click', 'buildings-3d', (e) => {
+  // BLD_LAYER is only known once the style loads, so resolve it per click
+  map.on('click', (e) => {
+    if (!map.getLayer(BLD_LAYER)) return;
+    const hits = map.queryRenderedFeatures(e.point, { layers: [BLD_LAYER] });
+    if (!hits.length) return;
+    e.features = hits;
     e.originalEvent._hit = true;
     setPick(e.features[0].geometry, e.lngLat);
     const p = e.features[0].properties;
@@ -564,7 +594,15 @@ function boot() {
       .then((addr) => render(addr || '<i>address unavailable</i>'))
       .catch(() => render('<i>address unavailable</i>'));
   });
-  for (const lyr of ['sector-fill', 'soloray-hit', 'buildings-3d']) {
+  let overBld = false;
+  map.on('mousemove', (e) => {
+    if (!map.getLayer(BLD_LAYER)) return;
+    const over = map.queryRenderedFeatures(e.point, { layers: [BLD_LAYER] }).length > 0;
+    if (over === overBld) return;
+    overBld = over;
+    map.getCanvas().style.cursor = over ? 'pointer' : '';
+  });
+  for (const lyr of ['sector-fill', 'soloray-hit']) {
     map.on('mouseenter', lyr, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', lyr, () => (map.getCanvas().style.cursor = ''));
   }
@@ -1084,7 +1122,7 @@ function refreshMarkers() {
   if (state.pivot && !pivotMarker) {
     // viewpoint — not draggable; tap it for the location panel
     const el = makeEl('pivot-handle');
-    el.title = 'Viewpoint: tap to change location';
+    el.dataset.tip = 'The viewpoint. Click it to change location or save a default.';
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
       ev._hit = true;
@@ -1375,23 +1413,73 @@ $('lp-pick').onclick = () => {
   setActiveTool(null);
   setHint('Tap the map to place the viewpoint');
 };
+// load the whole saved default (or the demo, if none) — undoable
 $('lp-default').onclick = async () => {
-  const d = await loadDefault();
-  if (!d) return lpMsg('No default saved yet.');
-  lpMsg('');
-  setPivot(d.pivot, d.label);
+  const d = (await loadDefault()) || DEMO_STATE;
+  snapshot();
+  deselect();
+  clearPick();
+  applySetup(d);
+  $('btn-labels').classList.toggle('on', state.labels);
+  $('btn-sky').classList.toggle('on', state.sky);
+  if (map.getLayer('ray-label'))
+    map.setLayoutProperty('ray-label', 'visibility', state.labels ? 'visible' : 'none');
+  if (orbit) anchor3d(true);
+  else map.flyTo({ center: state.pivot, zoom: Math.max(map.getZoom(), 15), duration: 900 });
+  render();
+  updateSky();
+  updateLocPanel();
+  lpMsg(d === DEMO_STATE ? 'No default saved: loaded the demo.' : 'Loaded the default.');
 };
 $('lp-save').onclick = async () => {
-  await saveDefault();
-  lpMsg('Saved as default.');
+  lpMsg((await saveDefault()) ? 'Saved: viewpoint, sectors, rays and view load every time.' : 'Test mode (?fresh): nothing is saved.');
 };
 $('lp-close').onclick = closeLocPanel;
+
+/* ---------- hover help: a short panel after 4 s on a [data-tip] control ---------- */
+const TIP_DELAY = 4000;
+const tipEl = document.createElement('div');
+tipEl.id = 'tip';
+tipEl.hidden = true;
+document.body.appendChild(tipEl);
+let tipFor = null;
+let tipTimer = null;
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipFor = null;
+  tipEl.hidden = true;
+}
+function showTip(t) {
+  tipEl.textContent = t.dataset.tip;
+  tipEl.hidden = false;
+  const r = t.getBoundingClientRect();
+  const w = tipEl.offsetWidth,
+    h = tipEl.offsetHeight;
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+  const top = r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - h - 8);
+  tipEl.style.left = `${left}px`;
+  tipEl.style.top = `${top}px`;
+}
+document.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (t === tipFor) return;
+  hideTip();
+  if (!t) return;
+  tipFor = t;
+  tipTimer = setTimeout(() => showTip(t), TIP_DELAY);
+});
+document.addEventListener('pointerout', (e) => {
+  if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip();
+});
+document.addEventListener('pointerdown', hideTip, true);
+document.addEventListener('keydown', hideTip, true);
 
 /* ---------- go ---------- */
 loadState().then(() => {
   boot();
-  if (needsLocation) {
-    openLocPanel();
-    lpMsg('Choose a viewpoint to start.');
+  if (FRESH) {
+    document.title += ' (test)';
+    $('app-title').textContent += ' · test mode';
   }
 });

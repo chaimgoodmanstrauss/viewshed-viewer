@@ -21,11 +21,16 @@ live in that browser's `localStorage` only).
 - **Viewpoint** — the centre dot. **Tap it** for the location panel: search an
   address/place (MapTiler geocoding, biased toward the current spot) or type
   `lat, lng`; **◎ Current location** (browser geolocation); **✛ Pick on map**;
-  **Go to default**; **★ Save as default**. Moving it offers to clear the sectors/rays
+  **Load default**; **★ Save as default** (saves the whole setup: viewpoint, sectors,
+  rays, toggles, camera). Moving it offers to clear the sectors/rays
   drawn from the old spot (undoable either way). `?at=<lat>,<lng>` still works;
   `?at=<lat>,<lng>&default` also saves it as that browser's default.
-  On load the viewpoint comes from the saved state, else the saved default, else a
-  neutral fallback (with the panel opened so you can choose).
+  **Startup:** the saved default, every time, if there is one; else the last session's
+  state; else the built-in demo (Madison Square Park, in 3D a little off the viewpoint;
+  sector edges on real building corners; rays to the Empire State Building and One WTC).
+- **Test mode — `?fresh`** (local or live): starts from the demo as a first-time
+  visitor and saves nothing (no `localStorage`, no `state.json`, no default), so
+  it can't disturb your saved setup. Title shows "· test mode".
 - **＋ sector** — then tap the two edges. Each edge is a ray from the viewpoint
   through the tapped point; the shaded wedge between them is "blocked".
 - **＋ ray** — tap one point for a single ray from the viewpoint, no shading.
@@ -47,10 +52,12 @@ live in that browser's `localStorage` only).
   `f` spins the
   camera 180° between looking back at the viewpoint and looking outward with it
   at your back; `[` / `]` tilt, `-` / `=` zoom. Pan and scroll-zoom are disabled
-  while locked. Buildings extrude — tap one for its name, height/levels, and
+  while locked. Buildings extrude (the style's own 3D building layer) — tap one for its name, height/levels, and
   reverse-geocoded address (MapTiler Geocoding). Tapping one selects it — footprint
   outlined and a pin dropped on it — one at a time; the highlight survives the
   2D/3D toggle and clears on the next tap of empty ground or another building.
+- **Hover help** — rest the mouse on any button (or the compass ring, or the viewpoint)
+  for 4 s and a short description appears.
 - `123°` toggles bearing labels. All bearings (ray/edge labels, selection info,
   drag readout, sun/moon) are shown to 2 decimal places, from the same
   great-circle bearing formula used to build the geometry — no flat-earth
@@ -70,8 +77,8 @@ rays, label + sky toggles, and the camera view (2D centre/zoom/bearing/pitch, or
 the full 3D orbit state) — restored on load. `server.py` rewrites `state.json` on
 every edit and on camera moves.
 
-Default location: `localStorage` (`viewshed_default_v1`), and locally also
-`default-location.json` (`{"pivot":[lng,lat],"label":…}`, gitignored, never deployed),
+Default: `localStorage` (`viewshed_default_v1`), and locally also
+`default-location.json` (same shape as `state.json` plus `label`; gitignored, never deployed),
 so a personal home spot never ships in the code. The deployed copy is just
 `index.html`, `app.js`, `style.css`.
 
