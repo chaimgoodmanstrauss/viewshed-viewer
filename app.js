@@ -299,8 +299,7 @@ function boot() {
     maxPitch: 85,
     attributionControl: { compact: true },
   });
-  // compass is replaced by the larger dial below; keep only zoom +/-
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+  // compass dial and zoom +/- are our own controls (top right, see index.html)
   map.touchZoomRotate.enable();
   map.dragRotate.enable();
 
@@ -950,6 +949,16 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- zoom +/- (in 3D they step the locked camera's zoom) ---------- */
+function zoomStep(dir) {
+  if (orbit) {
+    zoom3d = clamp(zoom3d + dir * 0.5, 12, 20);
+    anchor3d(true);
+  } else map.zoomTo(map.getZoom() + dir, { duration: 250 });
+}
+$('btn-zin').onclick = () => zoomStep(1);
+$('btn-zout').onclick = () => zoomStep(-1);
+
 /* ---------- compass dial ---------- */
 // Drag the ring to set bearing directly (absolute, not relative — pointer angle
 // from the dial centre becomes the bearing); tap the centre button for north.
@@ -1456,6 +1465,7 @@ function showTip(t) {
   const w = tipEl.offsetWidth,
     h = tipEl.offsetHeight;
   let left, top;
+  tipEl.classList.remove('map');
   if (t.closest('#toolbar')) {
     // vertical toolbar on the left: open to the right so it doesn't cover the next button
     left = Math.min(r.right + 8, innerWidth - w - 8);
@@ -1468,7 +1478,7 @@ function showTip(t) {
   tipEl.style.top = `${top}px`;
 }
 document.addEventListener('pointerover', (e) => {
-  if (e.pointerType !== 'mouse') return;
+  if (e.pointerType !== 'mouse' || recentTouch()) return;
   const t = e.target.closest && e.target.closest('[data-tip]');
   if (t === tipFor) return;
   hideTip();
@@ -1481,10 +1491,85 @@ document.addEventListener('pointerout', (e) => {
 });
 document.addEventListener('pointerdown', hideTip, true);
 document.addEventListener('keydown', hideTip, true);
+let lastTouch = 0;
+const recentTouch = () => Date.now() - lastTouch < 1500;
+document.addEventListener('touchstart', () => (lastTouch = Date.now()), { capture: true, passive: true });
+
+/* map hover tip: rest the mouse on the bare map and the ways to interact appear
+   (2D or 3D set, plus the pending step while adding a sector/ray) */
+const K = (k) => `<kbd>${k}</kbd>`;
+function mapTipHTML() {
+  const pending = {
+    'add-a': 'Adding a sector: click the first edge.',
+    'add-b': 'Adding a sector: click the second edge.',
+    ray: 'Adding a ray: click where it should point.',
+    'pick-pivot': 'Click where the viewpoint should go.',
+  }[mode];
+  const rows = [];
+  if (pending) rows.push(`<div class="th">${pending}</div>`, `${K('Esc')} cancels`);
+  if (orbit) {
+    rows.push(
+      '<div class="th">Mouse (3D)</div>',
+      'drag: look around (sideways turns, up/down tilts)',
+      'wheel: move along the ray, out or back',
+      'click a building: name, height, address',
+      'click a wedge or ray: select it, drag its handles',
+      'click the blue dot: viewpoint & location',
+      '<div class="th">Keyboard (3D)</div>',
+      `${K('↑')} ${K('↓')} move along the ray · ${K('←')} ${K('→')} turn`,
+      `${K('F')} turn around · ${K('[')} ${K(']')} tilt · ${K('−')} ${K('=')} zoom`,
+    );
+  } else {
+    rows.push(
+      '<div class="th">Mouse</div>',
+      'drag: pan · wheel or double-click: zoom',
+      `right-drag or ${K('Ctrl')}-drag: rotate & tilt`,
+      'click a wedge or ray: select it, drag its handles',
+      'click a building: name, height, address',
+      'click the blue dot: viewpoint & location',
+      '<div class="th">Keyboard</div>',
+      `${K('←')} ${K('↑')} ${K('→')} ${K('↓')} pan · ${K('−')} ${K('=')} zoom`,
+      `${K('Shift')} + arrows: rotate & tilt`,
+    );
+  }
+  rows.push(`${K('⌘Z')} undo · ${K('Delete')} remove selected`, `${K('Esc')} cancel / deselect / close panel`);
+  return rows.join('<br>').replace(/<br>(<div)/g, '$1').replace(/(<\/div>)<br>/g, '$1');
+}
+let mapTipTimer = null;
+let mapTipOn = false;
+function hideMapTip() {
+  clearTimeout(mapTipTimer);
+  if (mapTipOn) {
+    mapTipOn = false;
+    if (!tipFor) tipEl.hidden = true;
+  }
+}
+function showMapTip(x, y) {
+  if (tipFor) return; // a control's tip wins
+  tipEl.innerHTML = mapTipHTML();
+  tipEl.classList.add('map');
+  tipEl.hidden = false;
+  mapTipOn = true;
+  const w = tipEl.offsetWidth,
+    h = tipEl.offsetHeight;
+  tipEl.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - w - 8))}px`;
+  tipEl.style.top = `${y + 18 + h < innerHeight ? y + 18 : Math.max(8, y - h - 12)}px`;
+}
+function wireMapTip() {
+  const cv = map.getCanvas();
+  cv.addEventListener('pointermove', (e) => {
+    hideMapTip();
+    if (e.pointerType !== 'mouse' || e.buttons || recentTouch()) return;
+    mapTipTimer = setTimeout(() => showMapTip(e.clientX, e.clientY), TIP_DELAY);
+  });
+  for (const t of ['pointerleave', 'pointerdown', 'wheel']) cv.addEventListener(t, hideMapTip, { passive: true });
+  document.addEventListener('keydown', hideMapTip, true);
+}
 
 /* ---------- go ---------- */
 loadState().then(() => {
   boot();
+  wireMapTip();
   if (FRESH) {
     document.title += ' (test)';
     $('app-title').textContent += ' · test mode';

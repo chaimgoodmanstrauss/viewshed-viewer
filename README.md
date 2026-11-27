@@ -56,8 +56,14 @@ live in that browser's `localStorage` only).
   reverse-geocoded address (MapTiler Geocoding). Tapping one selects it — footprint
   outlined and a pin dropped on it — one at a time; the highlight survives the
   2D/3D toggle and clears on the next tap of empty ground or another building.
-- **Hover help** — rest the mouse on any button (or the compass ring, or the viewpoint)
-  for 4 s and a short description appears.
+- **Layout** — one card style for every floating control (tokens on `:root` in
+  `style.css`): icon tool stack top left (sector, ray, undo | 3D, `123°`, sun/moon),
+  compass dial with zoom +/− under it top right (in 3D, +/− step the locked camera's
+  zoom), legend bottom left, selection bar bottom centre, attribution bottom right.
+- **Hover help** — rest the mouse on any button (or the compass ring, or the
+  viewpoint) for 1.6 s for a short description; rest it on the bare map for the
+  list of mouse and keyboard interactions (2D or 3D set, plus the pending step
+  while adding). Light house-style box, mouse only.
 - `123°` toggles bearing labels. All bearings (ray/edge labels, selection info,
   drag readout, sun/moon) are shown to 2 decimal places, from the same
   great-circle bearing formula used to build the geometry — no flat-earth
