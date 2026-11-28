@@ -90,8 +90,10 @@ so a personal home spot never ships in the code. The deployed copy is just
 
 ## Data
 
-- Base map, terrain-RGB DEM, building heights: **MapTiler** (`streets-v2`,
-  `terrain-rgb-v2`, `openmaptiles`). Client key hardcoded in `app.js` (`KEY`) —
+- Base map, building heights: **MapTiler** (`streets-v2`, `openmaptiles`).
+- Terrain DEM: **AWS Terrarium** tiles (bare-earth; USGS 3DEP in the US), no key.
+  Not MapTiler `terrain-rgb-v2` — it bakes tall buildings into the ground
+  (lower Manhattan read as a ~120 m hill). Client key hardcoded in `app.js` (`KEY`) —
   lock it down with allowed-origins in the MapTiler dashboard.
 - [MapLibre GL JS](https://maplibre.org/) 5.6.0, [SunCalc](https://github.com/mourner/suncalc) 1.9.0,
   [maplibre-contour](https://github.com/onthegomap/maplibre-contour) (loaded, reserved for contour lines).

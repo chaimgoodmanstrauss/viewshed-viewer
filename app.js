@@ -309,10 +309,16 @@ function boot() {
   });
 
   map.on('load', () => {
+    // bare-earth DEM (AWS Terrarium, USGS 3DEP in the US). Not MapTiler's
+    // terrain-rgb-v2: that one is a surface model with tall buildings baked
+    // in (lower Manhattan shows as a ~120 m "hill").
     map.addSource('terrain-dem', {
       type: 'raster-dem',
-      url: `https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=${KEY}`,
+      tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'],
+      encoding: 'terrarium',
       tileSize: 256,
+      maxzoom: 15,
+      attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Terrain: Mapzen/AWS (USGS 3DEP, SRTM…)</a>',
     });
     map.setTerrain({ source: 'terrain-dem', exaggeration: 1 });
     // pale bluish-gray sky (seen when tilted in 3D)
