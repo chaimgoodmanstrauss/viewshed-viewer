@@ -163,11 +163,11 @@ body {
   white-space: nowrap;
 }
 
-/* ---------- bottom: legend (left), selection bar (centre), attribution (right) ---------- */
+/* ---------- bottom: gallery button (left), selection bar (centre), legend above attribution (right) ---------- */
 #legend {
   position: absolute;
-  left: calc(var(--gap) + env(safe-area-inset-left));
-  bottom: calc(var(--gap) + env(safe-area-inset-bottom));
+  right: calc(var(--gap) + env(safe-area-inset-right));
+  bottom: calc(var(--gap) + 34px + env(safe-area-inset-bottom));   /* clear of the attribution line (user, 2026-12-07) */
   width: 190px;
   padding: 6px 8px 5px;
   z-index: 5;
