@@ -130,7 +130,7 @@ body {
 }
 #btn-north:hover { background: #17529c; }
 
-/* ---------- title + mode hint (top centre) ---------- */
+/* ---------- title + mode hint (top center) ---------- */
 #app-title {
   position: absolute;
   top: calc(8px + env(safe-area-inset-top));
@@ -163,7 +163,7 @@ body {
   white-space: nowrap;
 }
 
-/* ---------- bottom: gallery button (left), selection bar (centre), legend above attribution (right) ---------- */
+/* ---------- bottom: gallery button (left), selection bar (center), legend above attribution (right) ---------- */
 #legend {
   position: absolute;
   right: calc(var(--gap) + env(safe-area-inset-right));

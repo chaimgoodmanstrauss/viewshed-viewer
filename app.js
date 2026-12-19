@@ -812,15 +812,15 @@ function updateSky() {
 }
 
 /* 3D flythrough locked to the fixed viewpoint.
-   The camera looks at a point that sits `travel` metres out from the viewpoint
+   The camera looks at a point that sits `travel` meters out from the viewpoint
    along bearing `az3d`, facing back toward the viewpoint, at a fixed zoom/pitch.
    So the apparent scale of buildings stays constant however far `travel` is
-   pulled out — you can still read individual buildings far from the centre.
+   pulled out — you can still read individual buildings far from the center.
    Drag-rotate / ←→ swing `az3d` around the viewpoint; wheel / ↑↓ change `travel`. */
 let orbit = false;
 let anchoring = false;
 let az3d = 0; // ray bearing out from the viewpoint
-let travel = 500; // metres along the ray to the look-at point (may be negative)
+let travel = 500; // meters along the ray to the look-at point (may be negative)
 let facing = 1; // 1 = look back toward the viewpoint, -1 = look outward (viewpoint at your back)
 let pitch3d = 72; // [ / ] keys
 let zoom3d = 16.5; // - / = keys
@@ -833,7 +833,7 @@ $('btn-3d').onclick = () => {
   if (map.getLayer('buildings-3d'))
     map.setLayoutProperty('buildings-3d', 'visibility', orbit ? 'visible' : 'none');
   if (orbit) {
-    // keep whatever point is currently centred on screen as the look-at point,
+    // keep whatever point is currently centered on screen as the look-at point,
     // so toggling into 3D doesn't jump the view
     const cur = map.getCenter().toArray();
     az3d = ((bearing(state.pivot, cur) % 360) + 360) % 360;
@@ -846,7 +846,7 @@ $('btn-3d').onclick = () => {
     map.dragPan.enable();
     map.dragRotate.enable();
     map.scrollZoom.enable();
-    map.easeTo({ pitch: 0, zoom: 15, duration: 400 }); // centre point is untouched
+    map.easeTo({ pitch: 0, zoom: 15, duration: 400 }); // center point is untouched
   }
 };
 
@@ -967,7 +967,7 @@ $('btn-zout').onclick = () => zoomStep(-1);
 
 /* ---------- compass dial ---------- */
 // Drag the ring to set bearing directly (absolute, not relative — pointer angle
-// from the dial centre becomes the bearing); tap the centre button for north.
+// from the dial center becomes the bearing); tap the center button for north.
 // Works both in plain 2D and while locked in 3D (routes through az3d there).
 const compassRing = $('compass-ring');
 const compassFace = $('compass-face');
